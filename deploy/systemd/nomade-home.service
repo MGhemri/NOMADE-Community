@@ -1,0 +1,27 @@
+[Unit]
+Description=NOMADE Home memory and owner console
+After=network.target mariadb.service
+Requires=mariadb.service
+
+[Service]
+Type=simple
+User=nomade
+Group=nomade
+UMask=0077
+WorkingDirectory=/opt/nomade/current
+Environment=MEMORY_HUB_MODE=home-connector-preview
+Environment=NOMADE_HOME_CONNECTOR_DIR=/etc/nomade
+Environment=NOMADE_HOME_DOCUMENTARY_DIR=/etc/nomade/documentary
+Environment=NOMADE_HOME_CONTEXT_INDEX_DIR=/var/lib/nomade/index
+EnvironmentFile=-/etc/nomade/publication.env
+ExecStart=/usr/bin/node /opt/nomade/current/app-home-connector.mjs
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/nomade/index -/var/lib/nomade/refresh
+InaccessiblePaths=-/var/lib/nomade/vault -/var/lib/nomade/applicator -/var/lib/nomade/drafts -/var/lib/nomade/runner
+
+[Install]
+WantedBy=multi-user.target

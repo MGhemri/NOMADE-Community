@@ -1,0 +1,65 @@
+# NOMADE CI: full test suite on disposable services, fictional data only.
+# Zero-cost policy: GitHub-hosted runners within the free quota (watch usage
+# under Settings > Billing); no secrets, no deployment, no network beyond
+# package registries and this repository.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: node ${{ matrix.node }} / mariadb 10.11
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    env:
+      # Disposable service credentials, not secrets: the container lives only for this job.
+      MARIADB_TEST_URL: mariadb://root:ci-disposable-root@127.0.0.1:3306/aimh_test
+      NOMADE_STORAGE_TEST_URL: mariadb://root:ci-disposable-root@127.0.0.1:3306/aimh_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # MariaDB client tools (mariadb, mariadb-dump) for the backup/restore tests, as on a NOMADE server.
+      - run: sudo apt-get update -q && sudo apt-get install -y -q mariadb-client
+      # Host network on purpose: the integrated Home test creates accounts bound to
+      # 127.0.0.1, like production. A port-mapped service container would see the
+      # Docker gateway address instead and refuse them.
+      - name: Disposable MariaDB 10.11 (host network)
+        run: |
+          docker run -d --name mariadb --network host \
+            -e MARIADB_ROOT_PASSWORD=ci-disposable-root -e MARIADB_DATABASE=aimh_test \
+            --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=2s \
+            mariadb:10.11 --bind-address=127.0.0.1 --port=3306
+          for i in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' mariadb)" = healthy ] && exit 0; sleep 2
+          done
+          docker logs mariadb; exit 1
+      # Root is required by the integrated Home test (service account, protected files).
+      # Files run one at a time: several MariaDB suites share the disposable database.
+      - name: Test suite
+        run: sudo -E env "PATH=$PATH" node --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-report.tap
+      - name: No skipped test
+        if: always()
+        run: |
+          if grep -E '^# skipped [1-9]' test-report.tap; then echo 'Skipped tests are not allowed in CI'; exit 1; fi
+          grep -E '^# (tests|pass|fail|skipped)' test-report.tap

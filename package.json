@@ -1,0 +1,20 @@
+{
+  "name": "ai-memory-hub",
+  "version": "1.0.0-rc.1",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.0.0 || ^24.0.0"
+  },
+  "scripts": {
+    "start": "node app.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@simplewebauthn/server": "13.3.3",
+    "mariadb": "3.5.5",
+    "oidc-provider": "9.15.1"
+  }
+}

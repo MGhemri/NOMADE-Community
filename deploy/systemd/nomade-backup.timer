@@ -1,0 +1,11 @@
+# Daily NOMADE backup; a missed run (machine off) is caught up at next boot.
+[Unit]
+Description=Daily NOMADE encrypted backup
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

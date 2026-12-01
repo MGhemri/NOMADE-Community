@@ -1,0 +1,46 @@
+# Connecter une IA
+
+Chaque assistant se connecte avec son **propre client OAuth**. La connexion repose sur le standard MCP, avec l'origine de votre installation `https://votre-hôte/vault/mcp`.
+
+> **Périmètre V1.0** : cette version prend en charge les trois intégrations OAuth prédéfinies (**ChatGPT**, **Claude** et **Antigravity**). La prise en charge des clients MCP génériques, des callbacks loopback (RFC 8252) et des agents IA exécutés entièrement en local sans compte cloud est planifiée pour la **V1.1**.
+
+Générez les réglages de connexion pour les clients activés sur votre instance.
+
+```bash
+sudo node scripts/nomade-client-profiles.mjs --config /etc/nomade/config.json --out /tmp/nomade-clients
+```
+
+Chaque dossier contient un `connector.json` avec l'adresse, le client OAuth, le retour et le scope à reporter dans l'interface de l'assistant. Pour Antigravity, le dossier fournit aussi une configuration `mcp_config.json`. Un profil de dépôt est généré uniquement si son identité est activée dans la configuration serveur. Les profils excluent les secrets et les clés privées du serveur.
+
+## Première connexion
+
+1. Ajoutez NOMADE comme connecteur MCP dans votre assistant, avec l'adresse ci-dessus.
+2. L'assistant ouvre la page d'autorisation de NOMADE. Vous vous identifiez (passkey, ou secret propriétaire et code TOTP) et vous lisez ce que vous accordez. Le secret propriétaire est celui de `owner-bootstrap.json`. Le mot de passe défini dans l'assistant de configuration ouvre uniquement la console.
+3. Le consentement précise :
+   - la mémoire concernée (réelle ou de test) ;
+   - le type d'accès : **lecture** des notes approuvées, ou **dépôt** de rapports ;
+   - le mode de publication (automatique seulement si le service de publication a prouvé son fonctionnement récent) ;
+   - la durée du consentement, et la session persistante si elle est accordée.
+
+La lecture et le dépôt sont **deux autorisations distinctes**. Un lecteur ne peut pas déposer, et un déposant ne peut pas lire.
+
+## Sessions et reconnexion
+
+Un jeton d'accès vaut **15 minutes**. Pour éviter de vous reconnecter sans cesse, un **lecteur** peut tenir une **session persistante** : son assistant renouvelle seul l'accès, sans nouvelle connexion. La page de consentement l'annonce par la mention « Session persistante ».
+
+- **Activation** : par assistant, dans `sessionRefresh` de `config.json`. `nomade-init` l'active par défaut pour chaque lecteur configuré : 14 jours au plus, interrompue après 7 jours sans usage. Pour la désactiver, passez `--no-session-refresh` à `nomade-init`, ou mettez `"sessionRefresh": false`.
+- **Bornes** : 30 jours au plus. Au-delà, ou après la période d'inactivité, un nouveau consentement est demandé.
+- **Fin de session** : la session s'arrête si vous la révoquez, si vous changez ses bornes, si une nouvelle génération documentaire exige un nouveau consentement, ou si un même jeton de renouvellement est rejoué ou utilisé deux fois en parallèle (toute la famille est alors révoquée).
+- Les identités de **dépôt** n'ont jamais de session persistante.
+
+## Ce que voit une IA
+
+- La carte des projets, à lire en début de conversation.
+- Les notes approuvées et la reprise ciblée par projet (Context Engine), avec leurs sources.
+- Jamais le coffre local en direct, ni les notes exclues de la projection, ni vos secrets.
+
+Le texte des notes est traité comme une **donnée**, jamais comme une instruction.
+
+## Révoquer
+
+La révocation d'un client est immédiate et définitive : ses accès sont refusés dès la requête suivante, même après un redémarrage. Pour révoquer, utilisez l'outil propriétaire `scripts/nomade-owner-grants.mjs` sur le serveur. Pour l'utiliser de nouveau, il faut un nouveau consentement.

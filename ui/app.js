@@ -1,0 +1,390 @@
+"use strict";
+/* NOMADE owner console. Vanilla JS, no dependency, no external request.
+   Talks only to /admin/api/* with the owner session cookie. */
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
+const CSRF=($('meta[name="csrf"]')||{}).content||"";
+const ENV_LABEL={"local-test":"Environnement local de test","preprod":"Préproduction","home":"NOMADE Home — mémoire documentaire réelle"};
+
+const I={
+ dash:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+ proj:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+ mem:'<path d="M5 4h10l4 4v12H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/>',
+ agent:'<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13v1M15 13v1"/>',
+ act:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+ ctx:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+ sec:'<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
+ set:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2 1.2L10 21h4l.6-2.6a7 7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/>',
+ key:'<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',alert:'<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17.5v.01"/>',
+ file:'<path d="M6 3h8l4 4v14H6z"/>',folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
+ moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+ edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',out:'<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',plus:'<path d="M12 5v14M5 12h14"/>',refresh:'<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>',
+ send:'<path d="m4 12 16-8-6 16-3-7z"/>',
+ cpu:'<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".8"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+ ram:'<rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 8v8M11 8v8M15 8v8M6 16v2M18 16v2"/>',
+ swap:'<path d="M7 7h11l-3-3M17 17H6l3 3"/>',
+ disk:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+ temp:'<path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 9v6"/>',
+ net:'<path d="M4 9a12 12 0 0 1 16 0M7 12.5a8 8 0 0 1 10 0M10 16a4 4 0 0 1 4 0M12 19.5v.01"/>',
+ sys:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'
+};
+const ic=(n,sz=18)=>`<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+
+/* ---------- API ---------- */
+class ApiError extends Error{constructor(status,code){super(code);this.status=status;this.code=code}}
+async function api(path,body){
+ const opt=body===undefined?{credentials:"same-origin",headers:{Accept:"application/json"}}
+  :{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-AIMH-CSRF":CSRF},body:JSON.stringify(body)};
+ let r;try{r=await fetch("/admin/api/"+path,opt)}catch{throw new ApiError(0,"network")}
+ if(r.status===401){location.assign("/admin");throw new ApiError(401,"session")}
+ const j=await r.json().catch(()=>null);
+ if(!r.ok)throw new ApiError(r.status,j?.error||"error");
+ return j;
+}
+const ERR_TEXT={network:"Le serveur ne répond pas. Vérifiez votre connexion puis réessayez.",invalid_request:"La demande est invalide.",not_found:"Cet élément n'est plus disponible.",conflict:"Le coffre approuvé a changé depuis votre lecture. Rouvrez la note pour repartir de la version actuelle.",forbidden:"Action refusée.",unavailable:"Le service est momentanément indisponible. Vos brouillons locaux sont conservés.",error:"Une erreur est survenue."};
+const errText=e=>ERR_TEXT[e?.code]||ERR_TEXT.error;
+const REASON={home_activity_not_available:"Le journal d'activité des brouillons, missions et opérations n'existe pas encore sur NOMADE Home : aucune donnée n'est affichée, et aucune n'est inventée.",vault_not_configured:"Le coffre documentaire approuvé n'est pas configuré sur cet environnement.",project_map_not_configured:"Aucune carte de projets n'est configurée.",project_map_stale:"La carte de projets ne correspond plus à la version approuvée du coffre.",project_map_invalid:"La carte de projets configurée est invalide.",proposals_not_enabled:"Le dépôt de brouillons n'est pas activé sur cet environnement.",home_requires_agent_grant:"Sur NOMADE Home, un dépôt passe par un agent que vous avez autorisé (accord OAuth). L'interface ne dépose rien elle-même.",journal_unavailable:"Le journal est momentanément illisible."};
+
+/* ---------- Composants ---------- */
+const skeleton=()=>`<div class="card" aria-busy="true" role="status"><span class="sr">Chargement…</span><div class="skel u1"></div><div class="skel u2"></div><div class="skel u3"></div></div>`;
+const NA=(title,why)=>`<div class="na"><h3>${ic("info")}${esc(title)} <span class="tag warn">Non disponible</span></h3><p>${esc(why)}</p></div>`;
+const failBox=(e,retry)=>`<div class="card err-box" role="alert"><h3>${ic("alert")} Impossible de charger</h3><p class="muted sm">${esc(errText(e))}</p><button class="btn" data-retry>${ic("refresh",16)}Réessayer</button></div>`;
+function toast(msg,bad){const w=$("#toasts"),t=document.createElement("div");t.className="toast"+(bad?" bad":"");t.setAttribute("role",bad?"alert":"status");t.textContent=msg;w.append(t);setTimeout(()=>t.remove(),5000)}
+const head=(t,p,a="")=>`<div class="head"><div><h1>${t}</h1>${p?`<p>${p}</p>`:""}</div><div>${a}</div></div>`;
+const rel=iso=>{if(!iso)return"";const d=new Date(iso),s=(Date.now()-d)/1000;if(s<60)return"à l'instant";if(s<3600)return"il y a "+Math.floor(s/60)+" min";if(s<86400)return"il y a "+Math.floor(s/3600)+" h";return d.toLocaleDateString("fr-FR")};
+const STATUS={active:["Actif","ok"],paused:["En pause",""],archived:["Archivé",""],unknown:["Statut inconnu",""]};
+
+/* ---------- Markdown (échappe d'abord) ---------- */
+function md(src){
+ const lines=esc(src).split("\n");let out="",list=null,code=false,para=[];
+ const inl=s=>s.replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/(^|[^*])\*([^*\s][^*]*)\*/g,"$1<em>$2</em>").replace(/~~([^~]+)~~/g,"<del>$1</del>").replace(/\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g,'<a class="wl" href="#/memory" data-wl="$1">$1</a>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" rel="noopener noreferrer" target="_blank">$1</a>');
+ const fp=()=>{if(para.length){out+="<p>"+inl(para.join(" "))+"</p>";para=[]}},fl=()=>{if(list){out+="</"+list+">";list=null}};
+ for(const ln of lines){
+  if(ln.startsWith("```")){fp();fl();out+=code?"</code></pre>":"<pre><code>";code=!code;continue}
+  if(code){out+=ln+"\n";continue}
+  let m;
+  if(m=ln.match(/^(#{1,3}) (.*)/)){fp();fl();out+=`<h${m[1].length}>${inl(m[2])}</h${m[1].length}>`}
+  else if(m=ln.match(/^\s*[-*] \[( |x)\] (.*)/)){fp();if(list!=="ul"){fl();out+="<ul>";list="ul"}out+=`<li class="task"><input type="checkbox" disabled ${m[1]==="x"?"checked":""} aria-label="${m[1]==="x"?"fait":"à faire"}"> ${inl(m[2])}</li>`}
+  else if(m=ln.match(/^\s*[-*] (.*)/)){fp();if(list!=="ul"){fl();out+="<ul>";list="ul"}out+="<li>"+inl(m[1])+"</li>"}
+  else if(m=ln.match(/^\s*\d+\. (.*)/)){fp();if(list!=="ol"){fl();out+="<ol>";list="ol"}out+="<li>"+inl(m[1])+"</li>"}
+  else if(m=ln.match(/^&gt; ?(.*)/)){fp();fl();out+="<blockquote>"+inl(m[1])+"</blockquote>"}
+  else if(/^---+$/.test(ln)){fp();fl();out+="<hr>"}
+  else if(!ln.trim()){fp();fl()}
+  else para.push(ln);
+ }
+ fp();fl();return out;
+}
+
+/* ---------- État ---------- */
+const S={theme:store.get("nomade.theme","auto"),overview:null,tree:null,note:null,edit:false,split:true,busy:false,filter:"all",proposeOpen:false};
+const DKEY=p=>"nomade.draft:"+p;
+const loadDraft=p=>{try{return JSON.parse(store.get(DKEY(p),"null"))}catch{return null}};
+const NEW="__nouvelle__";
+
+const ROUTES=[["dashboard","Dashboard","dash"],["projects","Projects","proj"],["memory","Memory","mem"],["agents","Agents","agent"],["activity","Activity","act"],["system","System","sys"],["context","Context Engine","ctx"],["security","Security","sec"],["settings","Settings","set"]];
+const key=()=>(location.hash||"#/dashboard").slice(2).split("/")[0]||"dashboard";
+
+/* ---------- Vues ---------- */
+const V={};
+V.dashboard=async el=>{
+ const [ov,act]=await Promise.all([api("overview"),api("activity")]);S.overview=ov;
+ const c=ov.counts,tiles=[["Agents actifs",c.activeAgents],["Opérations à réconcilier",c.pendingCas],["Opérations confirmées",c.appliedCas],["Enregistrements OAuth",c.oauthRecords]];
+ el.innerHTML=head("Tableau de bord","Vue d'ensemble de la mémoire et des opérations.",`<button class="btn" data-retry>${ic("refresh",16)}Actualiser</button>`)+
+ `<div class="grid g4">${tiles.map(t=>`<div class="card stat"><div class="l">${t[0]}</div><div class="v num">${t[1]==null?`<span class="tag">Non disponible</span>`:t[1]}</div></div>`).join("")}</div>
+ <div id="res" class="u4">${skeleton()}</div>
+ <div class="grid g-main u4"><section class="card pad-0"><div class="card-h u5"><h2>Activité récente</h2><a class="btn ghost" href="#/activity">Tout voir</a></div>
+ ${act.items.length?`<ul class="list">${act.items.slice(0,5).map(actRow).join("")}</ul>`:`<p class="muted u6">Aucune activité enregistrée pour le moment.</p>`}</section>
+ <section class="card"><h2 class="u7">État</h2>
+  ${statRow("Coffre approuvé",ov.vault.available?`<span class="tag ok"><span class="dot"></span>${ov.vault.notes} notes</span>`:`<span class="tag warn">Non configuré</span>`)}
+  ${statRow("Dépôt de brouillons",ov.proposals.writable?`<span class="tag ok"><span class="dot"></span>Activé</span>`:`<span class="tag">Désactivé</span>`)}
+  ${statRow("Clients configurés",`<span class="tag">${ov.agents_configured}</span>`)}
+  ${ov.vault.available?`<p class="xs muted u8">Version servie : <span class="mono">${esc(ov.vault.commit_sha.slice(0,10))}</span></p>`:""}
+ </section></div>`;
+ paintDash(el);
+};
+const statRow=(l,r)=>`<div class="row u9"><span class="grow">${l}</span>${r}</div>`;
+const actRow=a=>`<li class="row"><span class="tag ${a.level==="warn"?"warn":a.level==="ok"?"ok":"info"}"><span class="dot"></span>${esc({proposals:"Brouillon",missions:"Mission",operations:"Opération"}[a.source]||a.source)}</span><div class="grow"><div class="t">${esc(a.title)}</div><div class="muted sm u10">${esc(a.detail)}</div></div><span class="muted sm num" title="${esc(a.at||"")}">${esc(rel(a.at))}</span></li>`;
+
+
+/* ---------- Supervision système (lecture seule, espace propriétaire) ---------- */
+const SYS_REASON={proc_unavailable:"Le système ne fournit pas cette mesure.",measuring:"Mesure en cours : disponible après le prochain échantillon.",no_swap_configured:"Aucun swap n'est configuré sur ce serveur.",no_sensor:"Aucune sonde de température n'est exposée par ce matériel.",not_exposed_in_container:"Les sondes de température ne sont pas exposées dans un conteneur.",no_interface:"Aucune interface réseau mesurable.",statfs_unavailable:"Le volume n'a pas pu être lu.",not_reported:"Non fourni par le système.",system_metrics_unavailable:"La supervision du serveur est momentanément indisponible."};
+const SVC_STATUS={ok:["En service","ok"],down:["Hors service","bad"],not_configured:["Non configuré",""]};
+const SVC_DETAIL={running:"Processus en cours d'exécution",reachable:"Connexion établie",unreachable:"Connexion impossible",serving:"Génération documentaire servie",vault_not_configured:"Coffre non configuré",configured:"Carte chargée",project_map_not_configured:"Carte non configurée"};
+const fmtN=(n,d=0)=>n==null?"":Number(n).toLocaleString("fr-FR",{maximumFractionDigits:d,minimumFractionDigits:0});
+const fmtB=b=>{if(b==null)return"";const u=["o","Ko","Mo","Go","To"];let i=0,v=b;while(v>=1024&&i<4){v/=1024;i++}return fmtN(v,v<10&&i>0?1:0)+" "+u[i]};
+const fmtRate=b=>b==null?"":fmtB(b)+"/s";
+const fmtDur=s=>{if(s==null)return"";const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d} j ${h} h`:h?`${h} h ${m} min`:`${m} min`};
+const sev=p=>p==null?"":p>=90?"bad":p>=75?"warn":"ok";
+const naTag=r=>`<span class="tag">Non disponible</span><span class="xs muted sys-why">${esc(SYS_REASON[r]||"Non fourni par le système.")}</span>`;
+/* Barre de jauge et courbe en SVG : aucun style en ligne (CSP), aucune bibliothèque. */
+const meter=(p,label)=>`<svg class="meter" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="${esc(label)} : ${fmtN(p,1)} %"><rect class="m-bg" width="100" height="6" rx="3"/><rect class="m-fg ${sev(p)}" width="${Math.max(0,Math.min(100,p))}" height="6" rx="3"/></svg>`;
+function spark(vals,{max=100,label=""}={}){
+ const W=240,H=44,n=vals.length;
+ if(n<2||!vals.some(v=>v!=null))return `<div class="spark-empty xs muted">Historique en cours de constitution</div>`;
+ const mx=max??Math.max(1,...vals.filter(v=>v!=null)),y=v=>(H-2-(Math.min(v,mx)/mx)*(H-4)).toFixed(1),x=i=>(i/(n-1)*W).toFixed(1);
+ let d="",open=false;
+ vals.forEach((v,i)=>{if(v==null){open=false;return}d+=(open?"L":"M")+x(i)+" "+y(v);open=true});
+ return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Historique : ${esc(label)}"><path class="grid-l" d="M0 ${H-1}H${W}"/><path class="line" d="${d}"/></svg>`;
+}
+const peak=a=>{const v=a.filter(x=>x!=null);return v.length?Math.max(...v):null};
+function resCard(icon,title,value,sub,chart){
+ return `<div class="card res"><div class="res-h"><span class="res-i">${ic(icon,18)}</span><span class="l">${title}</span></div><div class="v num">${value}</div><div class="s">${sub||""}</div>${chart||""}</div>`;
+}
+function resCards(y){
+ const h=y.history,c=y.cpu,m=y.memory,w=y.swap,t=y.temperature,n=y.network,st=y.storage;
+ const vol=st.available?st.volumes[0]:null;
+ return [
+  resCard("cpu","Processeur",c.available?fmtN(c.usage_percent,1)+" %":naTag(c.reason),c.available?`${c.cores?c.cores+" cœurs":""}${c.load?` · charge ${c.load.map(x=>fmtN(x,2)).join(" / ")}`:""}`:"",c.available||h.cpu.some(v=>v!=null)?spark(h.cpu,{label:"processeur, %"}):""),
+  resCard("ram","Mémoire",m.available?fmtN(m.percent,1)+" %":naTag(m.reason),m.available?`${fmtB(m.used_bytes)} sur ${fmtB(m.total_bytes)}`:"",m.available?meter(m.percent,"Mémoire")+spark(h.mem,{label:"mémoire, %"}):""),
+  resCard("swap","Swap",w.available?fmtN(w.percent,1)+" %":naTag(w.reason),w.available?`${fmtB(w.used_bytes)} sur ${fmtB(w.total_bytes)}`:"",w.available?meter(w.percent,"Swap")+spark(h.swap,{label:"swap, %"}):""),
+  resCard("disk","Stockage",vol?fmtN(vol.percent,1)+" %":naTag(st.reason),vol?`${fmtB(vol.used)} utilisés sur ${fmtB(vol.total)}`:"",vol?meter(vol.percent,"Stockage"):""),
+  resCard("temp","Température",t.available?fmtN(t.celsius,1)+" °C":naTag(t.reason),t.available?`Sonde : ${esc(t.sensor)}`:"",t.available?spark(h.temp,{max:100,label:"température, °C"}):""),
+  resCard("net","Réseau",n.available?(n.rx_bytes_per_s==null?naTag("measuring"):"↓ "+fmtRate(n.rx_bytes_per_s)):naTag(n.reason),n.available&&n.tx_bytes_per_s!=null?"↑ "+fmtRate(n.tx_bytes_per_s):"",n.available?spark(h.rx,{max:Math.max(1024,peak(h.rx)||0,peak(h.tx)||0),label:"débit entrant, octets par seconde"}):"")
+ ].join("");
+}
+const resBlock=y=>y.available===false?NA("Ressources du serveur",SYS_REASON[y.reason]||SYS_REASON.system_metrics_unavailable):`<div class="card-h"><h2>Ressources du serveur</h2><a class="btn ghost" href="#/system">Détails</a></div><div class="grid g3">${resCards(y)}</div><p class="xs muted u8">Mesures natives du serveur${y.hardware.environment==="container"?" (conteneur)":""} · actualisées toutes les ${y.interval_seconds} s · dernière mesure ${new Date(y.collected_at).toLocaleTimeString("fr-FR")}</p>`;
+async function paintDash(el,data){
+ const box=$("#res",el);if(!box)return;
+ try{const y=data||await api("system");if($("#res"))$("#res").innerHTML=resBlock(y)}
+ catch(e){if($("#res"))$("#res").innerHTML=NA("Ressources du serveur",SYS_REASON.system_metrics_unavailable)}
+}
+const kv=rows=>`<dl class="kv">${rows.map(([k,v])=>`<dt class="muted">${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+const av=(o,f)=>o.available?f(o.value):`<span class="tag">Non disponible</span> <span class="xs muted">${esc(SYS_REASON[o.reason]||"")}</span>`;
+function sysBody(y){
+ const n=y.network,st=y.storage,m=y.memory,h=y.hardware,sw=y.software;
+ return `<p class="xs muted u11">Dernière mesure ${new Date(y.collected_at).toLocaleTimeString("fr-FR")} · échantillonnage toutes les ${y.interval_seconds} s · historique conservé en mémoire (${y.history.points} points, 1 h maximum), perdu au redémarrage.</p>
+ <div class="grid g3">${resCards(y)}</div>
+ <div class="grid g2 u4">
+  <section class="card"><h2>Mémoire et processeur</h2>${kv([
+   ["Mémoire totale",m.available?fmtB(m.total_bytes):naTag(m.reason)],["Utilisée",m.available?fmtB(m.used_bytes):"—"],["Disponible",m.available?fmtB(m.available_bytes):"—"],
+   ...(m.available&&m.container_limit?[["Limite du conteneur",fmtB(m.container_limit.limit_bytes)+(m.container_limit.used_bytes!=null?` (${fmtB(m.container_limit.used_bytes)} utilisés)`:"")]]:[]),
+   ["Charge moyenne (1 / 5 / 15 min)",y.cpu.available&&y.cpu.load?y.cpu.load.map(x=>fmtN(x,2)).join(" · "):naTag(y.cpu.available?"proc_unavailable":y.cpu.reason)],
+   ["Fréquence",y.cpu.available&&y.cpu.frequency_mhz?fmtN(y.cpu.frequency_mhz)+" MHz":`<span class="tag">Non disponible</span>`],
+   ["Mémoire de NOMADE",y.process.rss_bytes!=null?fmtB(y.process.rss_bytes):`<span class="tag">Non disponible</span>`],
+   ["Processeur de NOMADE",y.process.cpu_percent!=null?fmtN(y.process.cpu_percent,1)+" %":`<span class="tag">Non disponible</span>`]])}</section>
+  <section class="card"><h2>Disponibilité</h2>${kv([
+   ["Serveur actif depuis",y.uptime.available?fmtDur(y.uptime.system_seconds):naTag(y.uptime.reason)],
+   ["NOMADE actif depuis",y.uptime.available?fmtDur(y.uptime.process_seconds):`<span class="tag">Non disponible</span>`],
+   ["Environnement",h.environment==="container"?"Conteneur":"Serveur ou machine virtuelle"]])}</section>
+ </div>
+ <section class="card pad-0 u4"><div class="card-h u5"><h2>Stockage</h2></div>${st.available?`<div class="tbl"><table><thead><tr><th>Volume</th><th>Utilisé</th><th>Libre</th><th>Total</th><th class="sys-bar">Occupation</th></tr></thead><tbody>${st.volumes.map(v=>`<tr><td>${esc(v.label)}</td><td class="num">${fmtB(v.used)}</td><td class="num">${fmtB(v.free)}</td><td class="num">${fmtB(v.total)}</td><td>${meter(v.percent,v.label)}<span class="xs muted num">${fmtN(v.percent,1)} %</span></td></tr>`).join("")}</tbody></table></div>`:`<div class="u6">${naTag(st.reason)}</div>`}</section>
+ <section class="card pad-0 u4"><div class="card-h u5"><h2>Réseau</h2></div>${n.available?`<div class="tbl"><table><thead><tr><th>Interface</th><th>Reçu</th><th>Émis</th></tr></thead><tbody>${n.interfaces.map(i=>`<tr><td class="mono">${esc(i.name)}</td><td class="num">${fmtB(i.rx_total_bytes)}</td><td class="num">${fmtB(i.tx_total_bytes)}</td></tr>`).join("")}</tbody></table></div><p class="xs muted u6">Totaux depuis le démarrage du serveur. Débit actuel : ${n.rx_bytes_per_s==null?"mesure en cours":`↓ ${fmtRate(n.rx_bytes_per_s)} · ↑ ${fmtRate(n.tx_bytes_per_s)}`}. Aucune adresse n'est affichée.</p>`:`<div class="u6">${naTag(n.reason)}</div>`}</section>
+ <div class="grid g2 u4">
+  <section class="card"><h2>Matériel</h2>${kv([["Modèle",av(h.board,esc)],["Processeur",av(h.cpu_model,esc)],["Cœurs",av(h.cores,fmtN)],["Architecture",h.architecture?esc(h.architecture):`<span class="tag">Non disponible</span>`],["Mémoire installée",h.memory_total_bytes!=null?fmtB(h.memory_total_bytes):`<span class="tag">Non disponible</span>`]])}</section>
+  <section class="card"><h2>Logiciels</h2>${kv([["NOMADE",sw.app?esc(sw.app):`<span class="tag">Non disponible</span>`],["Node.js",esc(sw.node)],["Moteur V8",esc(sw.v8)],["Système",sw.os?esc(sw.os):`<span class="tag">Non disponible</span>`],["Noyau",sw.kernel?esc(sw.kernel):`<span class="tag">Non disponible</span>`],["Base de données",sw.database?esc(sw.database):`<span class="tag">Non disponible</span>`]])}</section>
+ </div>
+ <section class="card pad-0 u4"><div class="card-h u5"><h2>Services NOMADE</h2></div>${y.services.length?`<ul class="list">${y.services.map(v=>{const t=SVC_STATUS[v.status]||["Inconnu",""];return `<li class="row"><span class="tag ${t[1]}"><span class="dot"></span>${t[0]}</span><div class="grow"><div class="t">${esc(v.label)}</div><div class="muted sm">${esc(SVC_DETAIL[v.detail]||"")}</div></div></li>`}).join("")}</ul>`:`<div class="u6">${naTag("not_reported")}</div>`}</section>`;
+}
+V.system=async el=>{
+ const on=autoOn();
+ el.innerHTML=head("System","Ressources, matériel et services du serveur qui héberge NOMADE. Lecture seule, mesures natives, aucune donnée envoyée à un tiers.",`<div class="head-actions"><button class="btn" id="auto" aria-pressed="${on}">${ic("refresh",16)}Actualisation automatique : ${on?"activée":"en pause"}</button><button class="btn" data-retry>${ic("refresh",16)}Actualiser</button></div>`)+`<div id="sys-body" aria-live="off">${skeleton()}</div>`;
+ $("#auto",el).onclick=()=>{store.set("nomade.autorefresh",autoOn()?"off":"on");render()};
+ let y;try{y=await api("system")}catch(e){$("#sys-body",el).innerHTML=NA("Supervision du serveur",SYS_REASON.system_metrics_unavailable);return}
+ if(y.available===false){$("#sys-body",el).innerHTML=NA("Supervision du serveur",SYS_REASON[y.reason]||SYS_REASON.system_metrics_unavailable);return}
+ $("#sys-body",el).innerHTML=sysBody(y);
+};
+/* Actualisation automatique : 10 s, seulement onglet visible et rubrique ouverte. */
+const autoOn=()=>store.get("nomade.autorefresh","on")!=="off";
+let autoTimer=null;
+function stopAuto(){if(autoTimer){clearInterval(autoTimer);autoTimer=null}}
+function startAuto(k){
+ stopAuto();if(!autoOn()||!["system","dashboard"].includes(k))return;
+ autoTimer=setInterval(async()=>{
+  if(document.hidden||key()!==k)return;
+  try{const y=await api("system");if(key()!==k)return;
+   if(k==="dashboard")paintDash($("#view"),y)
+   else{const b=$("#sys-body");if(b&&y.available!==false)b.innerHTML=sysBody(y)}
+  }catch{/* on garde la dernière mesure affichée */}
+ },10000);
+}
+
+V.projects=async el=>{
+ const r=await api("projects");
+ el.innerHTML=head("Projects","Projets de la carte documentaire approuvée.")+(!r.available?NA("Carte des projets",REASON[r.reason]||"Indisponible."):
+  r.projects.length?(r.user_projects===0?`<div class="card"><p class="muted">Aucun projet utilisateur pour l’instant. Demandez à votre IA de créer le premier ; la documentation officielle reste consultable ci-dessous.</p></div>`:"")+`<div class="card pad-0 tbl"><table><thead><tr><th>Projet</th><th>Statut</th><th>Dépôt</th><th>Notes</th></tr></thead><tbody>${r.projects.map(p=>{const st=STATUS[p.status]||STATUS.unknown;return `<tr><td><b>${esc(p.name)}</b>${p.kind==="system"?' <span class="tag info">Système · lecture seule</span>':""}<div class="mono xs muted">${esc(p.id)}${p.aliases.length?" · "+esc(p.aliases.join(", ")):""}</div></td><td><span class="tag ${st[1]}">${st[0]}</span></td><td class="mono sm">${esc(p.repo||"—")}</td><td>${p.notes.length?p.notes.map(n=>`<a class="tag" href="#/memory" data-open-note="${esc(n)}">${esc(n.split("/").pop())}</a>`).join(" "):`<span class="muted sm">aucune</span>`}</td></tr>`}).join("")}</tbody></table></div><p class="xs muted u8">Version approuvée : <span class="mono">${esc(r.commit_sha.slice(0,10))}</span></p>`:
+  `<div class="card"><p class="muted">La carte ne contient aucun projet.</p></div>`);
+};
+
+V.agents=async el=>{
+ const r=await api("agents");
+ el.innerHTML=head("Agents","Connectez ChatGPT, Claude ou Antigravity à votre mémoire NOMADE. Cette étape est facultative et peut être réalisée à tout moment.")+
+ `<div class="banner info u11">${ic("info")}<div><b>Périmètre V1.0 :</b> ChatGPT, Claude et Antigravity sont pré-configurés. Les clients MCP génériques et les IA entièrement locales (callbacks loopback RFC 8252) sont prévus pour la V1.1. La révocation d'un accès se fait côté serveur via <code>nomade-owner-grants.mjs</code>.</div></div>
+ ${r.agents.length?`<div class="card pad-0"><ul class="list">${r.agents.map(a=>`<li class="row u12"><span class="u13">${ic("agent",20)}</span><div class="grow"><div class="t">${esc(a.label)} <span class="muted sm u14">· ${esc(a.role)}</span></div><div class="pill-row u15">${a.scopes.map(s=>`<span class="tag" title="${esc(s.scope)}">${esc(s.label)}</span>`).join("")}</div>${a.mcp_url?`<div class="mono xs u15">URL MCP : <code>${esc(a.mcp_url)}</code> <button class="btn ghost sm" type="button" data-copy="${esc(a.mcp_url)}">Copier l'URL</button></div>`:""}<div class="mono xs muted u15">Client ID : <code>${esc(a.client_id)}</code>${a.callback_host?" · retour "+esc(a.callback_host):""}</div></div><span class="tag ok"><span class="dot"></span>Configuré</span></li>`).join("")}</ul></div>`:`<div class="card"><p class="muted">Aucun client IA n'est encore activé sur cette instance. Vous pouvez activer ChatGPT, Claude ou Antigravity lors de l'installation.</p></div>`}`;
+ $$("[data-copy]",el).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent="Copié !";setTimeout(()=>b.textContent="Copier l'URL",1500);}catch{}});
+};
+
+V.activity=async el=>{
+ const r=await api("activity"),f=S.filter,items=r.items.filter(i=>f==="all"||i.source===f);
+ const bad=Object.entries(r.sources).filter(([,v])=>v!=="ok").map(([k])=>k);
+ el.innerHTML=head("Activity","Journal chronologique des brouillons, missions et opérations.",`<button class="btn" data-retry>${ic("refresh",16)}Actualiser</button>`)+
+ `<div class="seg u11" role="group" aria-label="Filtrer">${[["all","Tout"],["proposals","Brouillons"],["missions","Missions"],["operations","Opérations"]].map(x=>`<button data-filter="${x[0]}" aria-pressed="${f===x[0]}">${x[1]}</button>`).join("")}</div>`+
+ (r.reason?`<div class="banner info u11">${ic("info")}<div>${esc(REASON[r.reason]||"Journal indisponible sur cet environnement.")}</div></div>`:"")+
+ (bad.length?`<div class="banner warn u11">${ic("alert")}<div>Source indisponible : ${esc(bad.join(", "))}. Les autres journaux restent affichés.</div></div>`:"")+
+ (items.length?`<div class="card pad-0"><ul class="list">${items.map(actRow).join("")}</ul></div>`:`<div class="card"><p class="muted">Aucune activité à afficher.</p></div>`);
+ $$("[data-filter]",el).forEach(b=>b.onclick=()=>{S.filter=b.dataset.filter;render()});
+};
+
+const TOOLS=[["project_get_context","Vue projet (N1) ou contexte de mission (N2)"],["project_get_changes","Sections modifiées depuis une révision"],["project_search_sections","Recherche classée avec provenance"],["project_read_section","Texte original vérifié par empreinte (N3)"],["project_resume","Résumé déterministe sous budget de jetons"]];
+V.context=async el=>{
+ el.innerHTML=head("Context Engine","Outils que les agents utilisent pour lire un projet sous budget de jetons.")+
+ `<section class="card pad-0"><h2 class="u5">Outils du moteur</h2><ul class="list u16">${TOOLS.map(t=>`<li class="row"><span class="mono u17">${t[0]}</span><span class="muted sm grow">${t[1]}</span></li>`).join("")}</ul></section>
+ <div class="u4">${NA("Interroger le moteur depuis l'interface","Le moteur est servi aux agents par leur connecteur MCP. Aucun accès propriétaire n'est ouvert à ses outils depuis cette console.")}</div>`;
+};
+
+V.security=async el=>{
+ const pk=await api("passkeys");
+ el.innerHTML=head("Security","Authentification propriétaire et accès accordés.")+
+ `<div class="grid g2"><section class="card pad-0"><div class="card-h u5"><h2>Passkeys</h2></div>
+ ${!pk.available?`<div class="u6">${NA("Passkeys","Les passkeys ne sont pas activées sur cet environnement.")}</div>`:
+ `<ul class="list">${pk.passkeys.length?pk.passkeys.map(k=>`<li class="row"><span>${ic("key",20)}</span><div class="grow"><div class="t">${esc(k.label)}</div><div class="muted sm">ajoutée ${esc(k.created_at||"")}${k.last_used_at?" · utilisée "+esc(k.last_used_at):""}</div></div><form method="post" action="/admin/passkeys/revoke" data-confirm="Révoquer cette passkey ?"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="id" value="${esc(k.id)}"><button class="btn danger">Révoquer</button></form></li>`).join(""):`<li class="row"><span class="muted">Aucune passkey enregistrée.</span></li>`}</ul>
+ <div class="confirm"><label class="f" for="pk-label">Nom de l'appareil<input id="pk-label" maxlength="64" value="telephone"></label><button class="btn primary" type="button" data-passkey="/admin/passkeys" data-csrf="${esc(CSRF)}" data-mode="register">${ic("key",16)}Ajouter une passkey</button><p id="pk-msg" role="status" class="sm muted"></p><p class="xs muted">Ajout possible dans les ${pk.enroll_window_minutes} minutes qui suivent une connexion par secret et code.</p></div>`}</section>
+ <section class="card"><h2>Session propriétaire</h2><dl class="sm u18"><dt class="muted">Durée</dt><dd class="u19">30 minutes</dd><dt class="muted">Facteurs</dt><dd class="u19">Secret et code, ou passkey</dd></dl></section></div>
+ <div class="grid g2 u4">${NA("Accès accordés","Les accès OAuth ne sont pas encore listables ni révocables depuis l'interface.")}${NA("Journal d'authentification","Aucune lecture n'est exposée. Par principe, le compteur exact de tentatives n'est pas affiché.")}</div>`;
+ if(window.nomadeBindPasskeys)window.nomadeBindPasskeys();
+ $$("form[data-confirm]",el).forEach(f=>f.addEventListener("submit",e=>{if(!confirm(f.dataset.confirm))e.preventDefault()}));
+};
+
+V.settings=async el=>{
+ const d=store.get("nomade.density","comfort"),c=store.get("nomade.contrast","normal");
+ const seg=(label,id,attr,cur,opts)=>`<div><div class="sm u20" id="${id}">${label}</div><div class="seg" role="group" aria-labelledby="${id}">${opts.map(o=>`<button data-${attr}="${o[0]}" aria-pressed="${cur===o[0]}">${o[1]}</button>`).join("")}</div></div>`;
+ el.innerHTML=head("Settings","Préférences d'affichage, stockées dans ce navigateur.")+
+ `<div class="grid g2"><section class="card"><h2>Apparence</h2><div class="u21">${seg("Thème","l-th","th",S.theme,[["auto","Système"],["light","Clair"],["dark","Sombre"]])}${seg("Densité","l-dn","dn",d,[["comfort","Confortable"],["compact","Compacte"]])}${seg("Contraste","l-ct","ct",c,[["normal","Normal"],["high","Renforcé"]])}</div><p class="xs muted u22">Les animations respectent la préférence « réduire les animations » du système.</p></section>
+ <section>${NA("Configuration serveur","Les réglages serveur ne sont ni lus ni modifiables depuis l'interface.")}</section></div>`;
+ $$("[data-th]",el).forEach(b=>b.onclick=()=>{setTheme(b.dataset.th);render()});
+ $$("[data-dn]",el).forEach(b=>b.onclick=()=>{store.set("nomade.density",b.dataset.dn);prefs();render()});
+ $$("[data-ct]",el).forEach(b=>b.onclick=()=>{store.set("nomade.contrast",b.dataset.ct);prefs();render()});
+};
+
+/* ---------- Memory : explorateur + éditeur ---------- */
+function treeOf(notes){const t={};notes.forEach(n=>n.path.split("/").reduce((a,k,i,arr)=>a[k]??=(i===arr.length-1?n.path:{}),t));return t}
+function treeHtml(t){return "<ul>"+Object.entries(t).sort(([a,x],[b,y])=>(typeof x==="string")-(typeof y==="string")||a.localeCompare(b)).map(([k,v])=>typeof v==="string"
+ ?`<li><button data-note="${esc(v)}" ${S.note?.path===v?'aria-current="true"':""}>${ic("file",15)}<span>${esc(k)}</span>${loadDraft(v)?'<span class="tag warn u23" title="Brouillon local">●</span>':""}</button></li>`
+ :`<li><div class="tree-dir">${ic("folder",15)}${esc(k)}</div>${treeHtml(v)}</li>`).join("")+"</ul>"}
+async function fetchNote(path){
+ let off=0,content="",first=null;
+ for(let i=0;i<40;i++){
+  const r=await api("note",{path,offset:off}),n=r.note;
+  if(!first)first=n;content+=n.content;
+  if(n.next_offset===null)return {path,content,sha256:first.sha256,commit_sha:first.commit_sha,bytes:first.bytes};
+  off=n.next_offset;
+ }
+ throw new ApiError(503,"unavailable");
+}
+const slugFor=p=>{const b=(p||"note").split("/").pop().replace(/\.md$/i,"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");return ("maj-"+(b||"note")+"-"+new Date().toISOString().slice(0,10).replace(/-/g,"")).slice(0,100)};
+function draftState(){
+ const n=S.note;if(!n)return {k:"none",t:""};
+ const d=loadDraft(n.path);
+ if(d?.proposal)return {k:"sent",t:"Proposition envoyée — en attente de revue",cls:"ok"};
+ if(d)return d.base_sha&&d.base_sha!==n.sha256?{k:"stale",t:"Brouillon local obsolète : la note a changé depuis",cls:"warn"}:{k:"draft",t:"Brouillon local, non publié",cls:"info"};
+ return {k:"clean",t:n.path===NEW?"Nouvelle note, non enregistrée":"Version approuvée, non modifiée",cls:""};
+}
+V.memory=async el=>{
+ if(!S.tree){const t=await api("tree");if(!t.available){el.innerHTML=head("Memory","Explorateur et éditeur Markdown.")+NA("Explorateur de notes",REASON[t.reason]||"Indisponible.");return}S.tree=t}
+ if(!S.overview){try{S.overview=await api("overview")}catch{S.overview=null}}
+ const t=S.tree,ds=draftState(),perm=S.overview?.proposals,can=perm?.writable===true,known=Boolean(perm);
+ const body=S.note?(S.cur??S.note.content):"";
+ el.innerHTML=head("Memory","Notes approuvées. Vos modifications restent en brouillon local"+(can?" jusqu'à une proposition.":"."),`<button class="btn" id="new-note">${ic("plus",16)}Nouvelle note</button>`)+
+ `<div class="ws"><nav class="tree" aria-label="Notes approuvées">${treeHtml(treeOf(t.notes))}</nav><section class="doc">
+ ${S.note?`<div class="doc-bar"><span class="path">${esc(S.note.path===NEW?"Nouvelle note":S.note.path)}</span>
+  <div class="seg" role="group" aria-label="Mode"><button data-mode="read" aria-pressed="${!S.edit}">${ic("eye",14)} Lire</button><button data-mode="edit" aria-pressed="${S.edit}">${ic("edit",14)} Éditer</button></div>
+  <button class="btn" id="save-draft" ${S.edit?"":"disabled"}>Garder le brouillon</button>
+  ${can?`<button class="btn primary" id="propose" ${loadDraft(S.note.path)?"":"disabled"}>${ic("send",16)}Proposer</button>`:`<button class="btn" id="export-draft" ${loadDraft(S.note.path)||S.edit?"":"disabled"}>Exporter le brouillon</button>`}</div>
+  ${can?"":`<div class="banner info">${ic("info")}<div>${known?esc(REASON[perm.reason]||REASON.proposals_not_enabled)+" Exportez votre brouillon en Markdown pour le confier à un agent autorisé.":"Permissions indisponibles : le dépôt reste désactivé. Vous pouvez garder et exporter votre brouillon."}</div></div>`}
+  ${S.proposeOpen?proposePanel():""}
+  <div class="panes ${S.edit&&S.split?"split":""}">${S.edit?`<textarea class="editor" id="editor" spellcheck="false" aria-label="Contenu Markdown">${esc(body)}</textarea>`:""}${!S.edit||S.split?`<article class="md" id="preview">${md(body)}</article>`:""}</div>
+  <div class="doc-bar u24"><span class="tag ${ds.cls}" id="doc-status" role="status">${esc(ds.t)}</span><span class="xs muted u23">${S.note.sha256?"empreinte "+esc(S.note.sha256.slice(0,10)):""}</span></div>`
+ :`<div class="muted u25">Choisissez une note dans l'arborescence.</div>`}</section></div>
+ <p class="xs muted u8">${can?`« Proposer » crée un brouillon privé dans <span class="mono">01_Inbox/AI_Proposals/</span> pour relecture. Il ne modifie jamais la note d'origine.`:`Ici, vos modifications restent un brouillon local : « Exporter le brouillon » produit un fichier Markdown. L'interface ne dépose rien dans le coffre.`}</p>`;
+ wireMemory(el);
+};
+const proposePanel=()=>{const n=S.note,d=loadDraft(n.path)||{};return `<form class="confirm u26" id="propose-form"><h3>Proposer pour relecture</h3>
+ <label class="f" for="p-slug">Nom du brouillon<input id="p-slug" required pattern="[a-z0-9][a-z0-9_\\-]{7,100}" value="${esc(d.slug||slugFor(n.path===NEW?"nouvelle-note":n.path))}"><span class="hint">Sera enregistré sous 01_Inbox/AI_Proposals/<i>nom</i>.md (8 à 100 caractères : minuscules, chiffres, - et _).</span></label>
+ <label class="f" for="p-why">Pourquoi ce changement ?<textarea id="p-why" required maxlength="900" rows="3">${esc(d.why||"")}</textarea></label>
+ <div class="u27"><button type="button" class="btn" id="p-cancel">Annuler</button><button class="btn primary" ${S.busy?"disabled":""}>${S.busy?"Envoi…":"Envoyer la proposition"}</button></div></form>`};
+async function openNote(path){
+ if(S.note&&S.edit&&S.cur!==undefined&&S.cur!==S.note.content&&!loadDraft(S.note.path))store.set(DKEY(S.note.path),JSON.stringify({content:S.cur,base_sha:S.note.sha256,saved_at:Date.now()}));
+ try{S.note=await fetchNote(path)}catch(e){toast(errText(e),true);return}
+ const d=loadDraft(path);S.cur=d?d.content:undefined;S.edit=false;S.proposeOpen=false;await render();if(innerWidth<900)$(".doc")?.scrollIntoView({behavior:"smooth",block:"start"});
+}
+function wireMemory(el){
+ $$("[data-note]",el).forEach(b=>b.onclick=()=>openNote(b.dataset.note));
+ $$("[data-mode]",el).forEach(b=>b.onclick=()=>{S.edit=b.dataset.mode==="edit";render().then?.(()=>{});setTimeout(()=>$("#editor")?.focus(),30)});
+ $("#new-note",el)?.addEventListener("click",()=>{S.note={path:NEW,content:"# Nouvelle note\n\n",sha256:"",commit_sha:S.tree.commit_sha,bytes:0};const d=loadDraft(NEW);S.cur=d?d.content:S.note.content;S.edit=true;S.proposeOpen=false;render()});
+ const ed=$("#editor",el);
+ if(ed){let tm;ed.oninput=()=>{S.cur=ed.value;const p=$("#preview");if(p)p.innerHTML=md(ed.value);const st=$("#doc-status");st.textContent="Modifications non gardées";st.className="tag warn";clearTimeout(tm);tm=setTimeout(saveDraft,1200)};}
+ $("#save-draft",el)?.addEventListener("click",()=>{saveDraft();toast("Brouillon gardé dans ce navigateur")});
+ $("#propose",el)?.addEventListener("click",()=>{if(S.overview?.proposals?.writable!==true)return;saveDraft();S.proposeOpen=true;render()});
+ $("#export-draft",el)?.addEventListener("click",()=>{saveDraft();const d=loadDraft(S.note.path),text=d?d.content:(S.cur??S.note.content),a=document.createElement("a"),u=URL.createObjectURL(new Blob([text],{type:"text/markdown;charset=utf-8"}));a.href=u;a.download=(S.note.path===NEW?"nouvelle-note":S.note.path.split("/").pop());document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);toast("Brouillon exporté")});
+ $("#p-cancel",el)?.addEventListener("click",()=>{S.proposeOpen=false;render()});
+ $("#propose-form",el)?.addEventListener("submit",submitProposal);
+ $$(".wl",el).forEach(a=>a.onclick=e=>{e.preventDefault();const w=a.dataset.wl.toLowerCase(),n=S.tree.notes.find(x=>x.path.toLowerCase().endsWith("/"+w+".md")||x.path.toLowerCase()===w+".md");if(n)openNote(n.path);else toast("Note liée absente du coffre approuvé")});
+}
+function saveDraft(){
+ const n=S.note;if(!n||S.cur===undefined)return;
+ const pb=()=>$("#propose");
+ if(S.cur===n.content&&n.path!==NEW){store.del(DKEY(n.path));pb()?.setAttribute("disabled","");return}
+ const old=loadDraft(n.path)||{};
+ if(old.content===S.cur)return;
+ store.set(DKEY(n.path),JSON.stringify({...old,content:S.cur,base_sha:n.sha256,base_commit:n.commit_sha,saved_at:Date.now(),proposal:undefined,idem:old.proposal?undefined:old.idem}));
+ if(S.overview?.proposals?.writable===true)pb()?.removeAttribute("disabled");
+ const st=$("#doc-status");if(st){st.textContent="Brouillon local, non publié";st.className="tag info"}
+}
+async function submitProposal(e){
+ e.preventDefault();if(S.busy||S.overview?.proposals?.writable!==true)return;
+ const n=S.note,d=loadDraft(n.path);if(!d)return;
+ const slug=$("#p-slug").value.trim(),why=$("#p-why").value.trim();
+ const idem=d.idem||("ui-"+crypto.randomUUID());
+ store.set(DKEY(n.path),JSON.stringify({...d,slug,why,idem}));
+ S.busy=true;render();
+ try{
+  const r=await api("propose",{slug,content:d.content,rationale:why,base_commit_sha:n.commit_sha,idempotency_key:idem,...(n.path===NEW?{}:{source_path:n.path})});
+  store.set(DKEY(n.path),JSON.stringify({...d,slug,why,idem,proposal:r.proposal.proposal_id}));
+  S.proposeOpen=false;toast("Proposition envoyée pour relecture");
+ }catch(err){toast(errText(err),true)}
+ S.busy=false;render();
+}
+
+/* ---------- Routeur ---------- */
+let token=0;
+async function render(){
+ const my=++token,k=V[key()]?key():"dashboard",el=$("#view");
+ $("#nav").innerHTML=ROUTES.map(r=>`<li><a href="#/${r[0]}" ${r[0]===k?'aria-current="page"':""}>${ic(r[2])}<span>${r[1]}</span></a></li>`).join("");
+ stopAuto();
+ const keepScroll=el.dataset.k===k;const y=scrollY;
+ if(!keepScroll||!el.firstChild)el.innerHTML=skeleton();
+ el.dataset.k=k;
+ try{await V[k](el)}catch(e){if(my===token){el.innerHTML=head("","")+failBox(e)}}
+ if(my!==token)return;
+ $$("[data-retry]",el).forEach(b=>b.onclick=()=>{if(k==="memory")S.tree=null;render()});
+ $$("[data-open-note]",el).forEach(a=>a.onclick=ev=>{ev.preventDefault();location.hash="#/memory";openNote(a.dataset.openNote)});
+ document.title=(($("h1",el)||{}).textContent||"NOMADE")+" — NOMADE";
+ if(keepScroll)scrollTo(0,y);
+ startAuto(k);
+}
+addEventListener("hashchange",()=>{closeSide();render();$("#main").focus({preventScroll:true});scrollTo(0,0)});
+
+/* ---------- Thème, tiroir, palette ---------- */
+function prefs(){const r=document.documentElement;r.dataset.theme=S.theme;r.dataset.density=store.get("nomade.density","comfort");r.dataset.contrast=store.get("nomade.contrast","normal");
+ const dark=S.theme==="dark"||(S.theme==="auto"&&matchMedia("(prefers-color-scheme:dark)").matches);$("#theme").innerHTML=ic(dark?"sun":"moon");$("#theme").setAttribute("aria-label",dark?"Passer en thème clair":"Passer en thème sombre")}
+function setTheme(t){S.theme=t;store.set("nomade.theme",t);prefs()}
+$("#theme").onclick=()=>{const dark=S.theme==="dark"||(S.theme==="auto"&&matchMedia("(prefers-color-scheme:dark)").matches);setTheme(dark?"light":"dark");if(key()==="settings")render()};
+const side=$("#side"),scrim=$("#scrim");
+function closeSide(){side.classList.remove("open");scrim.classList.remove("on");$("#menu").setAttribute("aria-expanded","false")}
+$("#menu").onclick=()=>{const o=side.classList.toggle("open");scrim.classList.toggle("on",o);$("#menu").setAttribute("aria-expanded",o)};
+scrim.onclick=closeSide;addEventListener("keydown",e=>{if(e.key==="Escape")closeSide()});
+const pal=$("#pal"),pq=$("#pal-q"),pl=$("#pal-list");let pi=0,items=[];
+function palItems(q){const all=[...ROUTES.map(r=>({l:r[1],h:"#/"+r[0],i:r[2],k:"Rubrique"})),...(S.tree?.notes||[]).map(n=>({l:n.path,h:"#/memory",i:"file",k:"Note",note:n.path}))];q=q.toLowerCase();return all.filter(x=>x.l.toLowerCase().includes(q)).slice(0,30)}
+function drawPal(){items=palItems(pq.value);pi=Math.min(pi,Math.max(items.length-1,0));pl.innerHTML=items.length?items.map((x,i)=>`<li role="presentation"><button role="option" aria-selected="${i===pi}" data-i="${i}">${ic(x.i,16)}<span class="u28">${esc(x.l)}</span><span class="xs muted">${x.k}</span></button></li>`).join(""):'<li class="muted sm u29">Aucun résultat.</li>';$$("button",pl).forEach(b=>b.onclick=()=>go(+b.dataset.i))}
+function go(i){const x=items[i];if(!x)return;pal.close();if(location.hash!==x.h)location.hash=x.h;if(x.note)setTimeout(()=>openNote(x.note),50)}
+function openPal(){pq.value="";pi=0;pal.showModal();drawPal();pq.focus()}
+$("#open-pal").onclick=openPal;
+addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();pal.open?pal.close():openPal()}});
+pq.oninput=()=>{pi=0;drawPal()};
+pq.onkeydown=e=>{if(e.key==="ArrowDown"){e.preventDefault();pi=Math.min(pi+1,items.length-1);drawPal()}else if(e.key==="ArrowUp"){e.preventDefault();pi=Math.max(pi-1,0);drawPal()}else if(e.key==="Enter"){e.preventDefault();go(pi)}};
+pal.addEventListener("click",e=>{if(e.target===pal)pal.close()});
+
+prefs();render();
+api("overview").then(o=>{S.overview=o;const b=$("#env");if(b)b.querySelector("span:last-child").textContent=ENV_LABEL[o.environment]||o.environment}).catch(()=>{});

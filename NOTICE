@@ -1,0 +1,22 @@
+NOMADE
+Copyright 2026 The NOMADE authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The name "NOMADE" and the NOMADE logo identify the official project. The
+Apache License does not grant permission to use them (section 6); see
+CONTRIBUTING.md for their use in forks and derived distributions.
+
+Third-party software
+--------------------
+NOMADE is distributed as source code. Its runtime dependencies are installed
+from the npm registry by `npm ci` (see package.json and package-lock.json) and
+are not included in this distribution. They remain under their own licenses:
+
+- mariadb (MariaDB Connector/Node.js): LGPL-2.1-or-later, used unmodified as a
+  separate library.
+- oidc-provider, @modelcontextprotocol/sdk, @simplewebauthn/server and their
+  transitive dependencies: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0,
+  0BSD and BlueOak-1.0.0 licenses.
+
+`npm ls --omit=dev --all` lists the exact set for a given lockfile.

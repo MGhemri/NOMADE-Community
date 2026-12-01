@@ -1,0 +1,9 @@
+# NOMADE encrypted backup (one run). Paths are examples: adapt to your installation.
+[Unit]
+Description=NOMADE encrypted backup
+After=mariadb.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/node /opt/nomade/current/scripts/nomade-backup.mjs --config /etc/nomade/backup.json
