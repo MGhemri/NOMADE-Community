@@ -2,6 +2,38 @@
 
 **Your memory. Your infrastructure. Any AI.**
 
+[English](#english) · [Français](#français)
+
+## English
+
+NOMADE gives your AI assistants a **shared document-based memory**. It is self-hosted in an Obsidian-compatible Markdown vault. Each AI reads the same approved memory, resumes a project where another assistant left off, and submits its reports without copying and pasting between conversations.
+
+- **Targeted retrieval**: a project map at the beginning of each conversation, followed by project-specific context retrieval (Context Engine), with cited sources.
+- **Controlled submissions**: AI assistants submit reports. Nothing is written without the explicit consent of the installation owner.
+- **Security by default**: OAuth 2.1 with PKCE, passkeys or TOTP, read-only access by default, a private administration console, immediate revocation, and encrypted backups.
+- **Your data stays with you**: no paid service is required, and no data is sent anywhere other than to the assistants you authorize.
+
+### Integrations and roadmap
+
+- **V1.0**: predefined OAuth 2.1 / MCP integrations for **ChatGPT**, **Claude**, and **Antigravity**.
+- **V1.1 (roadmap)**: generic MCP clients, loopback callbacks (RFC 8252), and compatibility with AI models and agents running entirely locally without a cloud account.
+
+### Getting started
+
+A fresh installation contains no user projects, only the system project **“NOMADE — Guide & Documentation”**. Your AI assistants can therefore help you install and use NOMADE from their first connection.
+
+1. Read the [installation guide](docs/guide/installation.md) (in French): Linux x64 or ARM64, Node.js 22 or 24, and MariaDB.
+2. Connect your first assistant: [Connecting an AI assistant](docs/guide/connecter-une-ia.md) (in French).
+3. Explore the rest of the [documentation](docs/guide/index.md) (in French).
+
+### License
+
+NOMADE is distributed under the [Apache-2.0 license](LICENSE). See also [NOTICE](NOTICE), [SECURITY.md](SECURITY.md) for reporting vulnerabilities, and [CONTRIBUTING.md](CONTRIBUTING.md) for contributing.
+
+---
+
+## Français
+
 NOMADE donne à vos assistants IA une **mémoire documentaire commune**. Elle est hébergée chez vous, dans un coffre Markdown compatible Obsidian. Chaque IA lit la même mémoire approuvée, reprend un projet là où une autre l'a laissé et dépose ses rapports, sans copier-coller entre conversations.
 
 - **Lecture ciblée** : carte des projets en début de conversation, puis reprise par projet (Context Engine) avec les sources citées.
@@ -9,12 +41,12 @@ NOMADE donne à vos assistants IA une **mémoire documentaire commune**. Elle es
 - **Sécurité par défaut** : OAuth 2.1 avec PKCE, passkeys ou TOTP, lecture seule par défaut, console d'administration privée, révocation immédiate, sauvegardes chiffrées.
 - **Vos données restent chez vous** : aucun service payant requis, aucune donnée envoyée ailleurs qu'aux assistants que vous autorisez.
 
-## Intégrations et feuille de route
+### Intégrations et feuille de route
 
 - **V1.0** : intégrations OAuth 2.1 / MCP prédéfinies pour **ChatGPT**, **Claude** et **Antigravity**.
 - **V1.1 (feuille de route)** : clients MCP génériques, callbacks loopback (RFC 8252) et compatibilité avec les modèles et agents IA exécutés entièrement en local sans compte cloud.
 
-## Démarrer
+### Démarrer
 
 Une installation neuve ne contient aucun projet utilisateur, seulement le projet système **« NOMADE — Guide & Documentation »**. Vos IA peuvent donc vous aider à installer et utiliser NOMADE dès la première connexion.
 
@@ -22,6 +54,6 @@ Une installation neuve ne contient aucun projet utilisateur, seulement le projet
 2. Connectez votre premier assistant : [Connecter une IA](docs/guide/connecter-une-ia.md).
 3. Le reste du guide se trouve dans [docs/guide/](docs/guide/index.md).
 
-## Licence
+### Licence
 
 NOMADE est distribué sous [licence Apache-2.0](LICENSE). Voir aussi [NOTICE](NOTICE), [SECURITY.md](SECURITY.md) pour signaler une vulnérabilité et [CONTRIBUTING.md](CONTRIBUTING.md) pour contribuer.
