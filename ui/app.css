@@ -356,3 +356,120 @@ td .meter{margin:0 0 4px}
 .connect-help{margin-top:20px;display:grid;gap:12px}
 .connect-help code{overflow-wrap:anywhere}
 .connect-status{display:flex;gap:6px;flex-wrap:wrap}
+
+/* Desktop workspace */
+.desktop {
+  --desktop-bg: radial-gradient(ellipse at 12% 14%, #ddd7fa 0, transparent 48%),
+    radial-gradient(ellipse at 88% 12%, #aee8f1 0, transparent 54%),
+    radial-gradient(ellipse at 35% 100%, #b1e3dc 0, transparent 60%),
+    linear-gradient(145deg, #ecedf7, #b9c9ef);
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--desktop-bg) fixed;
+  padding-bottom: 100px;
+}
+:root[data-theme="dark"] .desktop {
+  --desktop-bg: radial-gradient(ellipse at 12% 14%, #352751 0, transparent 53%),
+    radial-gradient(ellipse at 85% 22%, #193e58 0, transparent 57%),
+    radial-gradient(ellipse at 38% 100%, #18453f 0, transparent 57%),
+    linear-gradient(145deg, #191729, #12232f);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .desktop {
+    --desktop-bg: radial-gradient(ellipse at 12% 14%, #352751 0, transparent 53%),
+      radial-gradient(ellipse at 85% 22%, #193e58 0, transparent 57%),
+      radial-gradient(ellipse at 38% 100%, #18453f 0, transparent 57%),
+      linear-gradient(145deg, #191729, #12232f);
+  }
+}
+.desktop-bar, .desktop-dock {
+  background: color-mix(in srgb, var(--surface) 87%, transparent);
+  backdrop-filter: blur(16px);
+}
+.desktop-bar { padding: 8px clamp(8px, 3vw, 28px); }
+.desktop-bar .brand { padding: 0; }
+.desktop-logo { display: block; width: clamp(76px, 14vw, 120px); height: auto; background: #fff; padding: 5px 7px; border-radius: 7px; }
+.desktop-bar .env { margin: 0; min-width: 0; text-wrap: balance; }
+.desktop-logout { padding-inline: 8px; }
+.desktop-launcher { width: min(100% - 24px, 700px); margin: clamp(24px, 12vh, 120px) auto 0; }
+.desktop-launcher ul { grid-template-columns: repeat(auto-fit, minmax(106px, 1fr)); gap: 14px 8px; }
+.desktop-launcher a, .desktop-dock a {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 7px;
+  text-decoration: none;
+  text-align: center;
+  color: var(--ink);
+  border-radius: 12px;
+}
+.desktop-launcher a { padding: 10px 4px; }
+.desktop-launcher a:hover, .desktop-dock a:hover, .desktop-dock a[aria-current] { background: var(--surface-2); }
+.app-icon {
+  width: 60px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 17px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--icon-color, #365aaf) 82%, white), var(--icon-color, #365aaf));
+  color: white;
+  box-shadow: inset 0 1px #ffffff66, 0 6px 14px #12183d29;
+}
+[data-app="projects"] { --icon-color: #285d9f; }
+[data-app="memory"] { --icon-color: #7951a6; }
+[data-app="agents"] { --icon-color: #14736b; }
+[data-app="activity"] { --icon-color: #9b496c; }
+[data-app="system"] { --icon-color: #444ea9; }
+[data-app="context"] { --icon-color: #956018; }
+[data-app="security"] { --icon-color: #28654e; }
+[data-app="settings"] { --icon-color: #46536a; }
+.app-label { font-size: 12px; font-weight: 600; }
+.desktop-dock {
+  position: fixed;
+  z-index: 25;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 18px);
+  overflow-x: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+}
+.desktop-dock ul { display: flex; gap: 3px; width: max-content; }
+.desktop-dock a { width: 79px; min-height: 66px; padding: 4px; gap: 3px; }
+.desktop-dock .app-icon { width: 31px; border-radius: 9px; }
+.desktop-dock .app-icon svg { width: 17px; height: 17px; }
+.desktop-dock .app-label { font-size: 10px; line-height: 1.2; }
+.desktop-window {
+  width: min(calc(100% - 48px), 1260px);
+  min-width: 0;
+  margin: clamp(12px, 4vh, 42px) auto 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow), 0 18px 55px #09132e24;
+}
+.desktop-window.expanded { width: calc(100% - 14px); margin-top: 7px; }
+.desktop-window.expanded .view { max-width: none; }
+.window-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px 6px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  border-radius: 19px 19px 0 0;
+}
+.window-actions { display: flex; gap: 4px; }
+.wiz-bar { flex-wrap: wrap; }
+.wiz-bar li { min-width: 70px; }
+@media (max-width: 640px) {
+  .desktop-window { width: calc(100% - 16px); }
+  .desktop-dock a { width: 65px; }
+}

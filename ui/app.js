@@ -84,7 +84,7 @@ const DKEY=p=>"nomade.draft:"+p;
 const loadDraft=p=>{try{return JSON.parse(store.get(DKEY(p),"null"))}catch{return null}};
 const NEW="__nouvelle__";
 
-const ROUTES=[["dashboard","Dashboard","dash"],["projects","Projects","proj"],["memory","Memory","mem"],["agents","Connecter mes IA","agent"],["activity","Activity","act"],["system","System","sys"],["context","Context Engine","ctx"],["security","Security","sec"],["settings","Settings","set"]];
+const ROUTES=[["dashboard","Tableau de bord","dash"],["projects","Projets","proj"],["memory","Mémoire","mem"],["agents","Connecter mes IA","agent"],["activity","Activité","act"],["system","Système","sys"],["context","Moteur de contexte","ctx"],["security","Sécurité","sec"],["settings","Réglages","set"]];
 const key=()=>(location.hash||"#/dashboard").slice(2).split("/")[0]||"dashboard";
 
 /* ---------- Vues ---------- */
@@ -148,8 +148,8 @@ function resCards(y){
 const resBlock=y=>y.available===false?NA("Ressources du serveur",SYS_REASON[y.reason]||SYS_REASON.system_metrics_unavailable):`<div class="card-h"><h2>Ressources du serveur</h2><a class="btn ghost" href="#/system">Détails</a></div><div class="grid g3">${resCards(y)}</div><p class="xs muted u8">Mesures natives du serveur${y.hardware.environment==="container"?" (conteneur)":""} · actualisées toutes les ${y.interval_seconds} s · dernière mesure ${new Date(y.collected_at).toLocaleTimeString("fr-FR")}</p>`;
 async function paintDash(el,data){
  const box=$("#res",el);if(!box)return;
- try{const y=data||await api("system");if($("#res"))$("#res").innerHTML=resBlock(y)}
- catch(e){if($("#res"))$("#res").innerHTML=NA("Ressources du serveur",SYS_REASON.system_metrics_unavailable)}
+ try{const y=data||await api("system");box.innerHTML=resBlock(y)}
+ catch(e){box.innerHTML=NA("Ressources du serveur",SYS_REASON.system_metrics_unavailable)}
 }
 const kv=rows=>`<dl class="kv">${rows.map(([k,v])=>`<dt class="muted">${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
 const av=(o,f)=>o.available?f(o.value):`<span class="tag">Non disponible</span> <span class="xs muted">${esc(SYS_REASON[o.reason]||"")}</span>`;
@@ -280,7 +280,7 @@ V.security=async el=>{
  <div class="confirm"><label class="f" for="pk-label">Nom de l'appareil<input id="pk-label" maxlength="64" value="telephone"></label><button class="btn primary" type="button" data-passkey="/admin/passkeys" data-csrf="${esc(CSRF)}" data-mode="register">${ic("key",16)}Ajouter une passkey</button><p id="pk-msg" role="status" class="sm muted"></p><p class="xs muted">Ajout possible dans les ${pk.enroll_window_minutes} minutes qui suivent une connexion par secret et code.</p></div>`}</section>
  <section class="card"><h2>Session propriétaire</h2><dl class="sm u18"><dt class="muted">Durée</dt><dd class="u19">30 minutes</dd><dt class="muted">Facteurs</dt><dd class="u19">Secret et code, ou passkey</dd></dl></section></div>
  <div class="grid g2 u4">${NA("Accès accordés","Les accès OAuth ne sont pas encore listables ni révocables depuis l'interface.")}${NA("Journal d'authentification","Aucune lecture n'est exposée. Par principe, le compteur exact de tentatives n'est pas affiché.")}</div>`;
- if(window.nomadeBindPasskeys)window.nomadeBindPasskeys();
+ if(el.isConnected&&window.nomadeBindPasskeys)window.nomadeBindPasskeys();
  $$("form[data-confirm]",el).forEach(f=>f.addEventListener("submit",e=>{if(!confirm(f.dataset.confirm))e.preventDefault()}));
 };
 
@@ -387,11 +387,25 @@ async function submitProposal(e){
 /* ---------- Routeur ---------- */
 let token=0;
 async function render(){
- const my=++token,k=V[key()]?key():"dashboard",el=$("#view");
- $("#nav").innerHTML=ROUTES.map(r=>`<li><a href="#/${r[0]}" ${r[0]===k?'aria-current="page"':""}>${ic(r[2])}<span>${r[1]}</span></a></li>`).join("");
+ const my=++token,k=V[key()]?key():"dashboard",previous=$("#view");
+ const desktop=location.hash==="#/"||!location.hash;
+ $("#main").hidden=desktop;
+ $("#launcher").hidden=!desktop;
+ const active=desktop?"":k;
+ for(const link of $$("#nav a,#apps a")){
+  if(link.hash==="#/"+active)link.setAttribute("aria-current","page");
+  else link.removeAttribute("aria-current");
+ }
  stopAuto();
- const keepScroll=el.dataset.k===k;const y=scrollY;
- if(!keepScroll||!el.firstChild)el.innerHTML=skeleton();
+ if(desktop){
+  document.title="Bureau — NOMADE";
+  return;
+ }
+ $("#window-title").textContent=ROUTES.find(route=>route[0]===k)[1];
+ const keepScroll=previous.dataset.k===k;const y=scrollY;
+ const el=keepScroll?previous:previous.cloneNode(false);
+ if(!keepScroll)previous.replaceWith(el);
+ if(!el.firstChild)el.innerHTML=skeleton();
  el.dataset.k=k;
  try{await V[k](el)}catch(e){if(my===token){el.innerHTML=head("","")+failBox(e)}}
  if(my!==token)return;
@@ -401,17 +415,29 @@ async function render(){
  if(keepScroll)scrollTo(0,y);
  startAuto(k);
 }
-addEventListener("hashchange",()=>{closeSide();render();$("#main").focus({preventScroll:true});scrollTo(0,0)});
+const appLinks=ROUTES.map(([route,label,icon])=>`<li><a href="#/${route}" data-app="${route}"><span class="app-icon">${ic(icon,24)}</span><span class="app-label">${label}</span></a></li>`).join("");
+$("#apps").innerHTML=appLinks;
+$("#nav").innerHTML=appLinks;
+addEventListener("hashchange",()=>{
+ render();
+ const target=$("#main").hidden?$("#apps a") : $("#main");
+ target.focus({preventScroll:true});
+ scrollTo(0,0);
+});
 
 /* ---------- Thème, tiroir, palette ---------- */
 function prefs(){const r=document.documentElement;r.dataset.theme=S.theme;r.dataset.density=store.get("nomade.density","comfort");r.dataset.contrast=store.get("nomade.contrast","normal");
  const dark=S.theme==="dark"||(S.theme==="auto"&&matchMedia("(prefers-color-scheme:dark)").matches);$("#theme").innerHTML=ic(dark?"sun":"moon");$("#theme").setAttribute("aria-label",dark?"Passer en thème clair":"Passer en thème sombre")}
 function setTheme(t){S.theme=t;store.set("nomade.theme",t);prefs()}
 $("#theme").onclick=()=>{const dark=S.theme==="dark"||(S.theme==="auto"&&matchMedia("(prefers-color-scheme:dark)").matches);setTheme(dark?"light":"dark");if(key()==="settings")render()};
-const side=$("#side"),scrim=$("#scrim");
-function closeSide(){side.classList.remove("open");scrim.classList.remove("on");$("#menu").setAttribute("aria-expanded","false")}
-$("#menu").onclick=()=>{const o=side.classList.toggle("open");scrim.classList.toggle("on",o);$("#menu").setAttribute("aria-expanded",o)};
-scrim.onclick=closeSide;addEventListener("keydown",e=>{if(e.key==="Escape")closeSide()});
+const resize=$("#resize-window");
+resize.onclick=()=>{
+ const expanded=$("#main").classList.toggle("expanded");
+ const label=expanded?"Restaurer la fenêtre":"Agrandir la fenêtre";
+ resize.setAttribute("aria-pressed",String(expanded));
+ resize.setAttribute("aria-label",label);
+ resize.title=label;
+};
 const pal=$("#pal"),pq=$("#pal-q"),pl=$("#pal-list");let pi=0,items=[];
 function palItems(q){const all=[...ROUTES.map(r=>({l:r[1],h:"#/"+r[0],i:r[2],k:"Rubrique"})),...(S.tree?.notes||[]).map(n=>({l:n.path,h:"#/memory",i:"file",k:"Note",note:n.path}))];q=q.toLowerCase();return all.filter(x=>x.l.toLowerCase().includes(q)).slice(0,30)}
 function drawPal(){items=palItems(pq.value);pi=Math.min(pi,Math.max(items.length-1,0));pl.innerHTML=items.length?items.map((x,i)=>`<li role="presentation"><button role="option" aria-selected="${i===pi}" data-i="${i}">${ic(x.i,16)}<span class="u28">${esc(x.l)}</span><span class="xs muted">${x.k}</span></button></li>`).join(""):'<li class="muted sm u29">Aucun résultat.</li>';$$("button",pl).forEach(b=>b.onclick=()=>go(+b.dataset.i))}

@@ -13,6 +13,8 @@ ChatGPT adds a custom MCP server as a **plugin** from its web interface, so ther
 
 Les libellés de ChatGPT changent selon l'offre et la version. L'accès aux serveurs MCP personnalisés dépend de votre abonnement et des restrictions de votre espace de travail.
 
+Pour préparer le lecteur sur une installation guidée neuve, passez `--chatgpt-callback='<URL exacte>'` à `install.sh`. Si ChatGPT affiche `invalid_client`, vérifiez que le lecteur a été activé avec l’URL exacte et que le service a chargé sa configuration, puis relancez la connexion depuis ChatGPT. Le consentement reste une étape distincte. Un accord valide dans la console ne mesure pas l’activité de l’assistant.
+
 ## English
 
 1. Verify the address: `node scripts/check-instance.mjs --client chatgpt https://your-host`.
@@ -23,3 +25,5 @@ Les libellés de ChatGPT changent selon l'offre et la version. L'accès aux serv
 6. Paste `INSTRUCTIONS.md` into Custom Instructions, a Project or a GPT, then use `@NOMADE`.
 
 See `connector.template.json` for the values in one place. Labels vary by plan and version; custom MCP servers may be restricted by your workspace.
+
+To prepare the reader during a fresh guided installation, pass `--chatgpt-callback='<exact URL>'` to `install.sh`. If ChatGPT shows `invalid_client`, verify the exact callback was enrolled and the service has loaded its configuration, then start the connection again from ChatGPT. Consent remains a separate step. A valid grant in the console does not measure assistant activity.
