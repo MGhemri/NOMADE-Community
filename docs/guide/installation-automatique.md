@@ -1,5 +1,21 @@
 # Automatic first installation / Première installation automatique
 
+## In-place updates / Mise à jour sur place
+
+For an existing installation, use a Community release that includes `update.sh`.
+Pour une installation existante, choisissez une release Community qui fournit `update.sh`.
+
+```bash
+TAG='<tag exact de la release cible>'
+curl -fsSL "https://raw.githubusercontent.com/nomade-project/NOMADE-Community/$TAG/get.sh" -o nomade-get.sh
+sudo bash nomade-get.sh "$TAG" --update --check
+sudo bash nomade-get.sh "$TAG" --update
+```
+
+Le contrôle préalable exige une installation Community gérée par systemd et compare le code installé à son tag officiel. Une divergence de code, de migrations SQL ou d'unités de service demande une procédure adaptée. Vérifiez les sauvegardes avant l'opération.
+
+La mise à jour prépare le code et ses dépendances, puis vérifie le démarrage et l'isolation de la console. En cas d'échec, elle remet en service le code précédent. Elle conserve la configuration, la base MariaDB, le coffre, les autorisations OAuth et les sauvegardes existantes. Le retour au code précédent ne restaure pas la base de données.
+
 **Experimental — dedicated fresh Debian 12/13 or Raspberry Pi OS 64-bit (ARM64/AMD64).** Do not run on an existing installation or database host. The examples use the RC.2 release tag. Review the script before granting root privileges and record the checkout SHA. `EXPORT-MANIFEST.json` records the historical RC.1 export. Use the RC.2 release tag to identify this version.
 
 ## English

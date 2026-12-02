@@ -4,6 +4,16 @@ import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
 import {readFileSync} from 'node:fs';
 const installer=join(import.meta.dirname,'..','install.sh');
+const updater=join(import.meta.dirname,'..','update.sh');
+test('update entry points parse and reject unsupported options',()=>{
+ for(const script of [updater,join(import.meta.dirname,'..','get.sh')]){
+  const syntax=spawnSync('bash',['-n',script],{encoding:'utf8'});
+  assert.equal(syntax.status,0,syntax.stderr||String(syntax.error));
+ }
+ const invalid=spawnSync('bash',[updater,'--check','--private'],{encoding:'utf8'});
+ assert.equal(invalid.status,1);
+ assert.match(invalid.stderr,/Usage: sudo bash update\.sh/);
+});
 test('native installer has valid Bash syntax',()=>{
  const result=spawnSync('bash',['-n',installer],{encoding:'utf8'});
  assert.equal(result.status,0,result.error?.message||result.stderr);
