@@ -93,13 +93,13 @@ test('first-run owner setup: single-use, concurrent claims, expiration, restart 
   nowMs += 65_000;
   const expired = await req('/admin/setup?token=' + exp.token);
   assert.equal(expired.status, 403);
-  assert.match(await expired.text(), /expiré ou déjà utilisé/);
+  assert.match(await expired.text(), /expired or already used/);
 
   // 4. Concurrent claims with a valid token: EXACTLY ONE wins
   const fresh = await issueSetupToken(pool, {ttlSeconds: 1800, clock});
   const external = await req('/admin/setup?token=' + fresh.token, {headers: {'Sec-Fetch-Site': 'cross-site'}});
   assert.equal(external.status, 403);
-  assert.match(await external.text(), /barre d’adresse/);
+  assert.match(await external.text(), /address bar/);
   const [c1, c2] = await Promise.all([
     req('/admin/setup?token=' + fresh.token),
     req('/admin/setup?token=' + fresh.token)
@@ -114,8 +114,8 @@ test('first-run owner setup: single-use, concurrent claims, expiration, restart 
 
   // 6. Wizard renders Step 1 (Welcome), Step 2 (Account), Step 3 (QR SVG inline) with progress bar
   const wiz1 = await (await req('/admin/setup', {headers: {Cookie: setupCookie}})).text();
-  assert.match(wiz1, /Étape 1\/6/);
-  assert.match(wiz1, /Commencer/);
+  assert.match(wiz1, /Step 1\/6/);
+  assert.match(wiz1, /Get started/);
 
   const wiz2Res = await req('/admin/setup?step=2', {headers: {Cookie: setupCookie}});
   assert.equal(wiz2Res.status, 200);
@@ -141,7 +141,7 @@ test('first-run owner setup: single-use, concurrent claims, expiration, restart 
   const afterRestart = await req('/admin/setup', {headers: {Cookie: setupCookie}});
   assert.equal(afterRestart.status, 200);
   const step3Html = await afterRestart.text();
-  assert.match(step3Html, /Étape 3\/6/);
+  assert.match(step3Html, /Step 3\/6/);
   assert.match(step3Html, /<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
 
   // 9. Verify first TOTP code -> Step 4; Step 5 only explains server-side recovery; complete (Step 6)

@@ -1,3 +1,4 @@
+import {uiLanguage,uiText} from './ui-language.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {passkeyClientScript} from './owner-passkeys.mjs';
@@ -27,22 +28,25 @@ export function loadUiAssets(dir=new URL('../ui/',import.meta.url), paths=UI_PAT
 export const UI_CSP="default-src 'none'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 export const uiCsp=nonce=>UI_CSP+"; script-src 'self'"+(nonce?" 'nonce-"+nonce+"'":'');
 
-const head=title=>'<!doctype html><html lang="fr" data-theme="auto"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>'+title+'</title><link rel="stylesheet" href="/admin/ui/app.css"></head>';
+const head=title=>'<!doctype html><html lang="'+uiLanguage()+'" data-theme="auto"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>'+title+'</title><link rel="stylesheet" href="/admin/ui/app.css"></head>';
+const languageLink=()=>uiLanguage()==='fr'
+ ? '<a class="btn ghost sm" href="/admin?lang=en" lang="en" hreflang="en">EN</a>'
+ : '<a class="btn ghost sm" href="/admin?lang=fr" lang="fr" hreflang="fr">FR</a>';
 // Wrapper used for login, setup and error pages (server rendered, optional nonced script).
-export function authPage({title='NOMADE',body,banner='',nonce=null,script=''}){
- return head(title+' — NOMADE')+'<body><div class="stage page"><main class="auth" id="main"><div class="access-logo"><img class="logo-access" src="/admin/ui/assets/nomade-access-logo.png" alt="NOMADE" width="240" height="30"><p class="access-slogan">Your memory. Your infrastructure. Any AI.</p></div><div class="access-body">'+banner+body+'</div><footer class="access-footer">NOMADE · Accès sécurisé</footer></main></div>'+(nonce&&script?'<script nonce="'+nonce+'">'+script+'</script>':'')+'</body></html>';
+export function authPage({title='NOMADE',body,banner='',nonce=null,script='',languageSwitch=false}){
+ return head(title+' — NOMADE')+'<body><div class="stage page"><main class="auth" id="main"><div class="access-logo"><img class="logo-access" src="/admin/ui/assets/nomade-access-logo.png" alt="NOMADE" width="240" height="30"><p class="access-slogan">Your memory. Your infrastructure. Any AI.</p></div><div class="access-body">'+banner+body+(languageSwitch?languageLink():'')+`</div><footer class="access-footer">${uiText("NOMADE · Secure access","NOMADE · Accès sécurisé")}</footer></main></div>`+(nonce&&script?'<script nonce="'+nonce+'">'+script+'</script>':'')+'</body></html>';
 }
 export function shellPage({csrf,nonce,envLabel,hasPasskeys}){
- return head('NOMADE')+'<body><meta name="csrf" content="'+csrf+'"><a class="skip" href="#main">Aller au contenu</a><div class="desktop">'+
- '<header class="top desktop-bar"><a class="brand" href="#/" aria-label="Bureau NOMADE"><img class="desktop-logo" src="/admin/ui/assets/nomade-access-logo.png" alt="NOMADE" width="120" height="15"></a>'+
- '<div class="env" role="note" id="env"><span class="dot"></span><span>'+envLabel+'</span></div>'+
- '<div class="top-actions"><button class="btn icon ghost" id="open-pal" aria-label="Rechercher ou aller à (Ctrl K)" title="Rechercher (Ctrl K)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></button>'+
- '<button class="btn icon ghost" id="theme" aria-label="Changer de thème"></button>'+
- '<form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="'+csrf+'"><button class="btn ghost desktop-logout" aria-label="Se déconnecter" title="Se déconnecter"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 4H5v16h6m3-4 4-4-4-4m4 4H9"/></svg></button></form></div></header>'+
+ return head('NOMADE')+'<body><meta name="csrf" content="'+csrf+`"><a class="skip" href="#main">${uiText("Skip to content","Aller au contenu")}</a><div class="desktop">`+
+ `<header class="top desktop-bar"><a class="brand" href="#/" aria-label="${uiText("NOMADE desktop","Bureau NOMADE")}"><img class="desktop-logo" src="/admin/ui/assets/nomade-access-logo.png" alt="NOMADE" width="120" height="15"></a>`+
+ (envLabel?'<div class="env" role="note" id="env"><span class="dot"></span><span>'+envLabel+'</span></div>':'')+
+ `<div class="top-actions">${languageLink()}<button class="btn icon ghost" id="open-pal" aria-label="${uiText("Search or go to (Ctrl K)","Rechercher ou aller à (Ctrl K)")}" title="${uiText("Search (Ctrl K)","Rechercher (Ctrl K)")}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></button>`+
+ `<button class="btn icon ghost" id="theme" aria-label="${uiText("Change theme","Changer de thème")}"></button>`+
+ '<form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="'+csrf+`"><button class="btn ghost desktop-logout" aria-label="${uiText("Sign out","Se déconnecter")}" title="${uiText("Sign out","Se déconnecter")}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 4H5v16h6m3-4 4-4-4-4m4 4H9"/></svg></button></form></div></header>`+
  '<nav class="desktop-launcher" id="launcher" aria-label="Applications"><ul id="apps"></ul></nav>'+
- '<main id="main" class="desktop-window" tabindex="-1" aria-labelledby="window-title" hidden><div class="window-bar"><strong id="window-title"></strong><div class="window-actions"><a class="btn icon ghost" href="#/" id="show-desktop" title="Afficher le bureau" aria-label="Afficher le bureau">−</a><button class="btn icon ghost" id="resize-window" aria-label="Agrandir la fenêtre" aria-pressed="false" title="Agrandir la fenêtre">□</button></div></div><div class="view" id="view"></div></main>'+
+ `<main id="main" class="desktop-window" tabindex="-1" aria-labelledby="window-title" hidden><div class="window-bar"><strong id="window-title"></strong><div class="window-actions"><a class="btn icon ghost" href="#/" id="show-desktop" title="${uiText("Show desktop","Afficher le bureau")}" aria-label="${uiText("Show desktop","Afficher le bureau")}">−</a><button class="btn icon ghost" id="resize-window" aria-label="${uiText("Maximize window","Agrandir la fenêtre")}" aria-pressed="false" title="${uiText("Maximize window","Agrandir la fenêtre")}">□</button></div></div><div class="view" id="view"></div></main>`+
  '<nav class="desktop-dock" aria-label="Dock"><ul id="nav"></ul></nav></div>'+
- '<dialog id="pal" class="pal" aria-label="Palette de commandes"><input id="pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" placeholder="Aller à une rubrique ou une note…" autocomplete="off"><ul id="pal-list" role="listbox"></ul></dialog>'+
+ `<dialog id="pal" class="pal" aria-label="${uiText("Command palette","Palette de commandes")}"><input id="pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" placeholder="${uiText("Go to an app or note…","Aller à une rubrique ou une note…")}" autocomplete="off"><ul id="pal-list" role="listbox"></ul></dialog>`+
  '<div class="toast-wrap" id="toasts" aria-live="polite"></div>'+
  (hasPasskeys?'<script nonce="'+nonce+'">window.nomadeBindPasskeys=()=>{'+passkeyClientScript+'};</script>':'')+
  '<script src="/admin/ui/app.js"></script></body></html>';

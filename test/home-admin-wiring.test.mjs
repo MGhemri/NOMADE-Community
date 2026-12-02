@@ -80,7 +80,7 @@ test('Home identity: ingress guard, session, CSRF and strict CSP apply; the shel
  assert.equal((await call('POST','/admin/api/note',{body:{path:'a.md'},headers:{origin:'https://foreign-origin.invalid','x-aimh-csrf':csrf(token)}})).status,403,'the preproduction origin is not accepted on Home');
  assert.equal((await post('/admin/api/note',{path:'../x'})).status,404);
  const shell=await call('GET','/admin');
- assert.equal(shell.status,200);assert.match(shell.text,/NOMADE Home — mémoire documentaire réelle/);
+ assert.equal(shell.status,200);assert.match(shell.text,/<html lang="en"/);assert.doesNotMatch(shell.text,/id="env"/);
  assert.doesNotMatch(shell.headers['content-security-policy'],/unsafe-inline|https?:/);
  accept=()=>false;
  try{assert.equal((await call('GET','/admin/api/overview')).status,403);}finally{accept=()=>true;}

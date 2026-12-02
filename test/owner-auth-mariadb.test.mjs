@@ -141,7 +141,7 @@ test('Home owner authentication on MariaDB: client isolation, refresh, attempt l
    const g1=await send(port,loginPath,{headers:{Cookie:cookies(jar)}});
    let next;
    if(login==='passkey'){
-    assert.match(g1.text,/Se connecter avec une passkey/);
+    assert.match(g1.text,/Sign in with a passkey/);
     const csp=g1.headers['content-security-policy'];assert.match(csp,/script-src 'nonce-[A-Za-z0-9_-]+'/);assert.doesNotMatch(csp,/unsafe-eval|script-src[^;]*unsafe-inline/);
     const token=g1.text.match(/data-csrf="([a-f0-9]{64})"/)[1];
     const o=await send(port,loginPath+'/passkey/options',jsonPost(jar,token,{}));
@@ -245,7 +245,7 @@ test('Home owner authentication on MariaDB: client isolation, refresh, attempt l
   // === 4. Per-client refresh policy for Claude (explicit offline_access and consent) ===
   const policy={claude:{chainSeconds:30*86400,idleSeconds:7*86400}};
   const rPort=await start({enableClaude:true,sessionRefresh:policy});
-  const t1=await authorize(rPort,{clientId:'nomade-home-claude',redirectUri:claudeRedir,scope:'openid offline_access mcp:read',prompt:'consent',expectConsentText:/limité à 30 jours, interrompu après 7 jours sans usage/});
+  const t1=await authorize(rPort,{clientId:'nomade-home-claude',redirectUri:claudeRedir,scope:'openid offline_access mcp:read',prompt:'consent',expectConsentText:/renewal is limited to 30 days, ending after 7 days of inactivity/});
   assert.equal(t1.status,200);assert.ok(t1.data.refresh_token);
   const ttlRows=await pool.query("SELECT expires_at FROM aimh_oidc_store WHERE kind='RefreshToken' ORDER BY expires_at DESC LIMIT 1");
   const ttl=Number(ttlRows[0].expires_at)-Math.floor(Date.now()/1000);

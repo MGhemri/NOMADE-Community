@@ -9,14 +9,14 @@ const end=source.indexOf('V.activity=',start);
 function view(response){
  const V={};
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- runInNewContext(source.slice(start,end),{V,esc,api:async()=>response,head:t=>'<h1>'+t+'</h1>',ic:()=>'',NA:(t,m)=>t+m,$$:()=>[]});
+ runInNewContext(source.slice(start,end),{V,esc,uiText:(_en,fr)=>fr,displayLabel:v=>v,api:async()=>response,head:t=>'<h1>'+t+'</h1>',ic:()=>'',NA:(t,m)=>t+m,$$:()=>[]});
  return async()=>{const el={innerHTML:''};await V.agents(el);return el.innerHTML;};
 }
 const profile=(id,extra={})=>({client_id:id,label:'Test',role:'Reader',mcp_url:'https://example.invalid/vault/mcp',scopes:[{scope:'mcp:read',label:'Lecture'}],...extra});
 
 test('connection center remains in the Agents route and parses as JavaScript',()=>{
  assert.ok(start>=0&&end>start);
- assert.match(source,/\["agents","Connecter mes IA","agent"\]/);
+ assert.match(source,/\["agents",uiText\("Connect assistants","Connecter mes IA"\),"agent"\]/);
  assert.doesNotThrow(()=>new Script(source));
 });
 test('three assistants are visible even with no configured clients',async()=>{

@@ -117,5 +117,10 @@ document.querySelectorAll('[data-passkey]').forEach(btn=>btn.addEventListener('c
    if(r.redirect)location.assign(r.redirect);else location.reload();}
   else{o.challenge=d(o.challenge);(o.allowCredentials||[]).forEach(c=>c.id=d(c.id));
    const c=await navigator.credentials.get({publicKey:o});const r=await post(base+'/verify',{response:out(c)},csrf);location.assign(r.redirect);}
- }catch(x){msg(x.message==='no_passkey'?'Aucune passkey active pour ce serveur. Utilisez le secret propriétaire et le code de sécurité.':'Passkey refusée ou indisponible.');}
+ }catch(x){
+  const fr=document.documentElement.lang==='fr';
+  msg(x.message==='no_passkey'
+   ? (fr?'Aucune passkey active pour ce serveur. Utilisez le secret propriétaire et le code de sécurité.':'No active passkey for this server. Use the owner secret and security code.')
+   : (fr?'Passkey refusée ou indisponible.':'Passkey denied or unavailable.'));
+ }
 }));})();`;
