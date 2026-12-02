@@ -53,7 +53,7 @@ For a dedicated fresh Debian or Raspberry Pi OS host, see the [experimental auto
 A fresh installation contains no user projects, only the system project **“NOMADE — Guide & Documentation”**. Your AI assistants can therefore help you install and use NOMADE from their first connection.
 
 1. Read the [installation guide](docs/guide/installation.md) (in French): Linux x64 or ARM64, Node.js 22 or 24, and MariaDB.
-2. Connect your first assistant: [Connecting an AI assistant](docs/guide/connecter-une-ia.md) (in French).
+2. Connect your first assistant: [Connecting an AI assistant](docs/guide/connecter-une-ia.md) (in French). Claude users: [Connecting Claude](docs/guide/connecter-claude.md), one connection for every Claude app.
 3. Explore the rest of the [documentation](docs/guide/index.md) (in French).
 
 ### License
@@ -83,7 +83,7 @@ Sur une machine Debian ou Raspberry Pi OS vierge et dédiée, voir [l'installati
 Une installation neuve ne contient aucun projet utilisateur, seulement le projet système **« NOMADE — Guide & Documentation »**. Vos IA peuvent donc vous aider à installer et utiliser NOMADE dès la première connexion.
 
 1. Lisez [le guide d'installation](docs/guide/installation.md) : Linux x64 ou ARM64, Node.js 22 ou 24, MariaDB.
-2. Connectez votre premier assistant : [Connecter une IA](docs/guide/connecter-une-ia.md).
+2. Connectez votre premier assistant : [Connecter une IA](docs/guide/connecter-une-ia.md). Utilisateurs de Claude : [Connecter Claude](docs/guide/connecter-claude.md), une connexion pour toutes les versions.
 3. Le reste du guide se trouve dans [docs/guide/](docs/guide/index.md).
 
 ### Licence
