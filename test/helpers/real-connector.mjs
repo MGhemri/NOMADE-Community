@@ -9,6 +9,7 @@ import {chmod, chown, cp, mkdir, readFile, rm, writeFile} from 'node:fs/promises
 import {request as httpsRequest} from 'node:https';
 import {join} from 'node:path';
 import mariadb from 'mariadb';
+import {lockRealConnector} from './real-connector-lock.mjs';
 import {initConfig} from '../../scripts/nomade-init.mjs';
 import {migrate} from '../../scripts/nomade-migrate.mjs';
 import {initVault} from '../../scripts/nomade-init-vault.mjs';
@@ -25,6 +26,7 @@ export async function startRealConnector(t, {claude = false, antigravity = false
   const root = '/var/lib/nomade-recipe-' + randomBytes(4).toString('hex');
   const u = new URL(url);
   const admin = await mariadb.createConnection({host: u.hostname, port: Number(u.port || 3306), user: decodeURIComponent(u.username), password: decodeURIComponent(u.password), multipleStatements: true});
+  await lockRealConnector(admin);
   let child = null;
   t.after(async () => {
     if (child && child.exitCode === null && child.signalCode === null) {
