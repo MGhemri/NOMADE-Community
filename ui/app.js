@@ -298,8 +298,7 @@ function chatgptSetup(agents,mcpUrl){
  ${connectField(uiText("OAuth scopes","Autorisations OAuth"),config.oauth.scopes.join(" "))}
  ${profile?"":`<p class="sm">${uiText("Enable the reader using the exact callback shown by ChatGPT and the owner command in the ChatGPT card before signing in.","Avant de vous connecter, activez le lecteur avec le retour exact affiché par ChatGPT et la commande propriétaire de la carte ChatGPT.")}</p>`}
  <p class="sm">${uiText("Install the plugin in ChatGPT, approve access in NOMADE and ask for the project map in a new chat.","Installez le plugin dans ChatGPT, autorisez l’accès dans NOMADE et demandez la carte des projets dans un nouveau chat.")}</p>
- <button class="btn" type="button" data-chatgpt-config="${esc(JSON.stringify(config))}">${uiText("Download settings","Télécharger les paramètres")}</button>
- <a class="btn ghost" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">${uiText("Open ChatGPT Plugins","Ouvrir les plugins ChatGPT")}</a></section>`;
+ <button class="btn" type="button" data-chatgpt-config="${esc(JSON.stringify(config))}">${uiText("Download settings","Télécharger les paramètres")}</button></section>`;
 }
 V.agents=async el=>{
  const r=await api("agents"),agents=Array.isArray(r.agents)?r.agents:[];
