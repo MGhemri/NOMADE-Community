@@ -13,6 +13,7 @@ import {chmod, chown, cp, mkdir, readFile, rm, stat, writeFile} from 'node:fs/pr
 import {request as httpsRequest} from 'node:https';
 import {join} from 'node:path';
 import mariadb from 'mariadb';
+import {lockRealConnector} from './helpers/real-connector-lock.mjs';
 import {initConfig} from '../scripts/nomade-init.mjs';
 import {enablePublication} from '../scripts/nomade-enable-publication.mjs';
 import {migrate} from '../scripts/nomade-migrate.mjs';
@@ -38,6 +39,7 @@ async function installation(t, publish) {
   const root = '/var/lib/nomade-fresh-' + randomBytes(4).toString('hex');
   const u = new URL(url);
   const admin = await mariadb.createConnection({host: u.hostname, port: Number(u.port || 3306), user: decodeURIComponent(u.username), password: decodeURIComponent(u.password), multipleStatements: true});
+  await lockRealConnector(admin);
   let child = null;
   t.after(async () => {
     if (child && child.exitCode === null && child.signalCode === null) {
