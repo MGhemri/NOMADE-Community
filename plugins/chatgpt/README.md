@@ -7,7 +7,7 @@ ChatGPT adds a custom MCP server as a **plugin** from its web interface, so ther
 1. Vérifiez l'adresse : `node scripts/check-instance.mjs --client chatgpt https://votre-hôte`.
 2. Sur ChatGPT (web), ouvrez **Plugins**, puis le bouton **+**, puis **Ajouter un serveur MCP personnalisé**.
 3. Nom `NOMADE`, URL `https://votre-hôte/vault/mcp`, authentification **OAuth** avec identifiants statiques : ID client `nomade-home-chatgpt`, pas de secret client.
-4. ChatGPT affiche l'URL de retour exacte. Donnez-la à NOMADE : `--chatgpt-callback <URL>` (voir `docs/guide/installation.md`). NOMADE n'accepte aucun autre retour.
+4. ChatGPT affiche l'URL de retour exacte. Pour une installation existante, exécutez sur le serveur : `sudo node /opt/nomade/current/scripts/nomade-enable-client.mjs chatgpt --callback '<URL exacte>'`, puis `sudo systemctl restart nomade-home`. Pour une nouvelle installation manuelle, utilisez `--chatgpt-callback <URL>`. NOMADE n'accepte aucun autre retour.
 5. Créez le plugin, installez-le, puis connectez-vous sur la page d'autorisation NOMADE. Lecture et dépôt sont deux autorisations distinctes.
 6. Collez le bloc de `INSTRUCTIONS.md` dans vos instructions personnalisées, un Projet ou un GPT, puis appelez `@NOMADE`.
 
@@ -18,7 +18,7 @@ Les libellés de ChatGPT changent selon l'offre et la version. L'accès aux serv
 1. Verify the address: `node scripts/check-instance.mjs --client chatgpt https://your-host`.
 2. On ChatGPT web, open **Plugins**, **+**, **Add custom MCP server**.
 3. Name `NOMADE`, URL `https://your-host/vault/mcp`, authentication **OAuth** with static credentials: client ID `nomade-home-chatgpt`, no client secret.
-4. ChatGPT shows the exact callback URL. Give it to NOMADE with `--chatgpt-callback <URL>`; no other callback is accepted.
+4. ChatGPT shows the exact callback URL. On an existing installation, run `sudo node /opt/nomade/current/scripts/nomade-enable-client.mjs chatgpt --callback '<exact URL>'`, then `sudo systemctl restart nomade-home`. On a new manual installation use `--chatgpt-callback <URL>`; no other callback is accepted.
 5. Create and install the plugin, then sign in on the NOMADE consent page.
 6. Paste `INSTRUCTIONS.md` into Custom Instructions, a Project or a GPT, then use `@NOMADE`.
 
