@@ -125,7 +125,7 @@ export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,
    let counts=null;
    try{if(home&&grantStatus)counts=await grantStatus(agentRows.map(a=>a.client_id));}catch{/* Unknown is not zero. */}
    const agents=agentRows.map(a=>({...a,active_grants:counts?.get(a.client_id)??null}));
-   return {available:true,agents,grant_status_available:counts!==null,last_use_available:false,revocation_available:home&&typeof grantRevoke==='function'};
+   return {available:true,agents,mcp_url:home&&publicOrigin?publicOrigin+'/vault/mcp':null,grant_status_available:counts!==null,last_use_available:false,revocation_available:home&&typeof grantRevoke==='function'};
   },
   async revokeAgent(input){
    if(!home||typeof grantRevoke!=='function')throw problem(404,'Grant management unavailable');
