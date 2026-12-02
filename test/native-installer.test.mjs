@@ -106,7 +106,7 @@ test('public access is optional, never fatal, and never claims "private" when an
  // Only the exit codes that mean "nothing public, verified" may say NOMADE stays private.
  const arms=Object.fromEntries([...stage.matchAll(/^\s+(0|4|2|1|\*)\)([\s\S]*?);;/gm)].map(m=>[m[1],m[2]]));
  assert.deepEqual(Object.keys(arms).sort(),['*','0','1','2','4']);
- for(const code of ['2','1']) assert.match(arms[code],/stays private/,code);
+ for(const code of ['2','1']) assert.doesNotMatch(arms[code],/stays private/,code);
  for(const code of ['0','4','*']) assert.doesNotMatch(arms[code],/stays private/,code);
  assert.match(arms['*'],/may still be reachable from the Internet/);
  assert.match(arms['4'],/not yet verified/);
