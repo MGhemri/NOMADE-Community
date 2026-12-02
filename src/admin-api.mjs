@@ -28,14 +28,14 @@ const bad=code=>{throw problem(400,code);};
 // the documentary generation currently served (NOMADE Home swaps generations
 // without restarting). `proposalsPolicy` explains why writing is unavailable
 // when `proposals` is null (e.g. Home: deposits need an agent OAuth grant).
-export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,proposals:propSrc=null,proposalsPolicy='proposals_not_enabled',generation=null,clients=[],environment='local-test',system:systemSrc=null,clock=()=>Date.now(),publicOrigin=null}){
+export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,proposals:propSrc=null,proposalsPolicy='proposals_not_enabled',generation=null,clients=[],environment='local-test',system:systemSrc=null,clock=()=>Date.now(),publicOrigin=null,grantStatus=null}){
  if(typeof pool?.query!=='function')throw Error('Explicit pool required');
  const agentRows=clients.map(c=>{
   const known=identityLabel(c.agentId),label=known?.label??clip(c.agentId,64),role=known?.role??'Client pré-enregistré';
   const url=c.redirectUri?(()=>{try{const u=new URL(c.redirectUri);return u.host;}catch{return null;}})():null;
   const isPropose=Array.isArray(c.scopes)&&c.scopes.includes('mcp:propose');
   const mcpUrl=publicOrigin?`${publicOrigin}${isPropose?'/vault/propose/mcp':'/vault/mcp'}`:null;
-  return Object.freeze({client_id:clip(c.clientId,64),agent_id:clip(c.agentId,64),label,role,scopes:Object.freeze([...(c.scopes??[])].map(s=>Object.freeze({scope:s,label:SCOPE_LABELS[s]??'Permission inconnue'}))),callback_host:url,mcp_url:mcpUrl,configured:true});
+  return Object.freeze({client_id:clip(c.clientId,64),agent_id:clip(c.agentId,64),label,role,scopes:Object.freeze([...(c.scopes??[])].map(s=>Object.freeze({scope:s,label:SCOPE_LABELS[s]??'Permission inconnue'}))),callback_host:url,callback_uri:typeof c.redirectUri==='string'?c.redirectUri:null,mcp_url:mcpUrl,configured:true});
  });
  const unavailable=reason=>({available:false,reason});
  const val=v=>typeof v==='function'?v():v;
@@ -122,7 +122,10 @@ export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,
    catch{return unavailable('system_metrics_unavailable');}
   },
   async agents(){
-   return {available:true,agents:agentRows,last_use_available:false,revocation_available:false};
+   let counts=null;
+   try{if(home&&grantStatus)counts=await grantStatus(agentRows.map(a=>a.client_id));}catch{/* Unknown is not zero. */}
+   const agents=agentRows.map(a=>({...a,active_grants:counts?.get(a.client_id)??null}));
+   return {available:true,agents,grant_status_available:counts!==null,last_use_available:false,revocation_available:false};
   },
   async activity(){
    if(home)return {available:true,sources:{},items:[],reason:'home_activity_not_available'};
