@@ -10,6 +10,8 @@ export function withUiLanguage(req, callback, fallback = 'en') {
 
 export const uiLanguage = () => language.getStore() ?? 'en';
 export const uiText = (english, french) => uiLanguage() === 'fr' ? french : english;
+export const uiLanguageRequest = (req) => req.method === 'GET' ? /^\/admin\?lang=(en|fr)$/.exec(req.url)?.[1] : undefined;
+export const renderInUiLanguage = (value, callback) => language.run(value, callback);
 
 export function uiLanguageCookie(value, secure) {
   if (value !== 'en' && value !== 'fr') throw Error('Unsupported UI language');

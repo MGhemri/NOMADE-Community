@@ -4,6 +4,7 @@ import http from 'node:http';
 import {createHash,randomBytes} from 'node:crypto';
 import {buildHomeAdmin,homeAdminIdentity,validateAdminUiConfig} from '../src/home-admin-wiring.mjs';
 import {homeConnectorIdentity} from '../src/home-connector-identity.mjs';
+import {makeAdminApi} from '../src/admin-api.mjs';
 
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const identity=homeConnectorIdentity('https://home.nomade-example.org');
@@ -50,6 +51,29 @@ test('admin UI configuration is exact, separate from the OAuth owner credential 
 test('routing: only exact admin paths are claimed; MCP, OAuth and introspection are never claimed',()=>{
  for(const p of ['/admin','/admin/api/tree','/admin/ui/app.js','/admin/login'])assert.equal(admin.handles(p),true,p);
  for(const p of ['/vault/mcp','/token','/token/introspection','/auth','/admin/api/../mcp','/admin/api/secrets','/admin/ui/../../x','/admin/passkeys/revoke','//admin'])assert.equal(admin.handles(p),false,p);
+});
+test('the Home listener accepts only the two language preferences and preserves API guards',async()=>{
+ const selected=await call('GET','/admin?lang=fr',{headers:{'sec-fetch-site':'same-origin'}});
+ assert.equal(selected.status,303);
+ assert.match(selected.headers['set-cookie'][0],/^nomade_ui_language=fr;/);
+ for(const path of ['/admin?lang=es','/admin?lang=fr&x=1','/admin/api/overview?lang=fr']){
+  assert.equal((await call('GET',path)).status,400);
+ }
+ const external={'sec-fetch-site':'cross-site','sec-fetch-mode':'navigate','sec-fetch-dest':'document','sec-fetch-user':'?1'};
+ const fromLink=await call('GET','/admin?lang=fr',{session:false,headers:external});
+ assert.equal(fromLink.status,200);
+ assert.match(fromLink.text,/<html lang="fr".*Continuer vers NOMADE/s);
+ assert.equal((await call('GET','/admin?lang=fr',{headers:{'sec-fetch-site':'cross-site'}})).status,403);
+ assert.equal((await call('GET','/admin/api/overview',{headers:external})).status,403);
+});
+test('Home counts configured profiles with stored grants and preserves unknown values',async()=>{
+ const clients=[{clientId:'one'},{clientId:'two'}];
+ const options={pool,environment:'home',clients};
+ const counts=(await makeAdminApi({...options,grantStatus:async ids=>new Map(ids.map((id,i)=>[id,i?0:2]))}).overview()).counts;
+ assert.equal(counts.clientsWithGrants,1);
+ assert.equal(counts.pendingCas,null);
+ const unavailable=await makeAdminApi({...options,grantStatus:async()=>{throw Error('fixture');}}).overview();
+ assert.equal(unavailable.counts.clientsWithGrants,null);
 });
 test('the API follows the generation currently served, without restart',async()=>{
  served=gen1;

@@ -1,6 +1,7 @@
 import {uiLanguage,uiText} from './ui-language.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
 import {passkeyClientScript} from './owner-passkeys.mjs';
 
 // Static assets and HTML templates of the owner web UI. No external request,
@@ -11,19 +12,49 @@ const files=Object.freeze({
  '/admin/ui/app.js':['app.js','text/javascript; charset=utf-8'],
  '/admin/ui/assets/nomade-symbol.png':['assets/nomade-symbol.png','image/png'],
  '/admin/ui/assets/nomade-wordmark.png':['assets/nomade-wordmark.png','image/png'],
- '/admin/ui/assets/nomade-access-logo.png':['assets/nomade-access-logo.png','image/png']
+ '/admin/ui/assets/nomade-access-logo.png':['assets/nomade-access-logo.png','image/png'],
+ '/admin/ui/assets/provider-chatgpt.png':['assets/provider-chatgpt.png','image/png'],
+ '/admin/ui/assets/provider-claude.svg':['assets/provider-claude.svg','image/svg+xml'],
+ '/admin/ui/assets/provider-antigravity.svg':['assets/provider-antigravity.svg','image/svg+xml']
 });
 export const ACCESS_UI_PATHS=Object.freeze(['/admin/ui/app.css','/admin/ui/assets/nomade-access-logo.png']);
 export const UI_PATHS=Object.freeze(Object.keys(files));
 export const ADMIN_API_PATHS=Object.freeze(['overview','projects','tree','agents','activity','system','proposals','passkeys','note','propose','revoke-agent'].map(n=>'/admin/api/'+n));
+const fingerprint=body=>createHash('sha256').update(body).digest('hex').slice(0,32);
 export function loadUiAssets(dir=new URL('../ui/',import.meta.url), paths=UI_PATHS){
  const map=new Map();
  for(const url of paths){
   const [file,type]=files[url];
   const body=readFileSync(new URL(file,dir));
-  map.set(url,Object.freeze({body,type,etag:'"'+createHash('sha256').update(body).digest('hex').slice(0,32)+'"'}));
+  const etag='"'+fingerprint(body)+'"';
+  const encoded=type.startsWith('text/')||type==='image/svg+xml'?gzipSync(body):null;
+  map.set(url,Object.freeze({body,type,etag,gzip:encoded&&encoded.length<body.length?{body:encoded,etag:'"'+fingerprint(encoded)+'"'}:null}));
  }
  return map;
+}
+function acceptsGzip(value=''){
+ let wildcard=false;
+ for(const entry of value.toLowerCase().split(',')){
+  const [encoding,...parameters]=entry.trim().split(';').map(part=>part.trim());
+  const quality=parameters.find(part=>part.startsWith('q='))?.slice(2)??'1';
+  const allowed=Number(quality)>0&&Number(quality)<=1;
+  if(encoding==='gzip')return allowed;
+  if(encoding==='*')wildcard=allowed;
+ }
+ return wildcard;
+}
+export function serveUiAsset(req,res,asset,headers={}){
+ const gzip=asset.gzip&&acceptsGzip(req.headers['accept-encoding']);
+ const variant=gzip?asset.gzip:asset;
+ const responseHeaders={...headers,'Cache-Control':'no-cache','Content-Type':asset.type,'X-Content-Type-Options':'nosniff',ETag:variant.etag};
+ if(asset.gzip)responseHeaders.Vary='Accept-Encoding';
+ if(req.headers['if-none-match']?.split(',').some(tag=>tag.trim()==='*'||tag.trim().replace(/^W\//,'')===variant.etag)){
+  res.writeHead(304,responseHeaders);
+  return res.end();
+ }
+ if(gzip)responseHeaders['Content-Encoding']='gzip';
+ res.writeHead(200,{...responseHeaders,'Content-Length':variant.body.length});
+ return res.end(req.method==='HEAD'?undefined:variant.body);
 }
 export const UI_CSP="default-src 'none'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 export const uiCsp=nonce=>UI_CSP+"; script-src 'self'"+(nonce?" 'nonce-"+nonce+"'":'');

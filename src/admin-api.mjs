@@ -50,7 +50,14 @@ export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,
  const homeCounts=async()=>{
   let oauthRecords=null;
   try{const rows=await pool.query('SELECT COUNT(*) AS n FROM aimh_oidc_store WHERE expires_at IS NULL OR expires_at>UNIX_TIMESTAMP()');const n=Number(rows?.[0]?.n);if(rows?.length===1&&Number.isSafeInteger(n)&&n>=0)oauthRecords=n;}catch{oauthRecords=null;}
-  return {activeAgents:null,pendingCas:null,appliedCas:null,oauthRecords};
+  let clientsWithGrants=null;
+  try{
+   if(grantStatus){
+    const counts=await grantStatus(agentRows.map(agent=>agent.client_id));
+    clientsWithGrants=[...counts.values()].filter(count=>count>0).length;
+   }
+  }catch{/* An unreadable grant store is not an empty one. */}
+  return {activeAgents:null,pendingCas:null,appliedCas:null,oauthRecords,clientsWithGrants};
  };
 
  // ---- Host supervision (owner only, read-only). The monitor is created lazily on first use, so

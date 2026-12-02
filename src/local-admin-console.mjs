@@ -1,10 +1,10 @@
-import {uiLanguageCookie,uiText,withUiLanguage} from './ui-language.mjs';
+import {renderInUiLanguage,uiLanguageCookie,uiLanguageRequest,uiText,withUiLanguage} from './ui-language.mjs';
 import {createServer} from 'node:http';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {readAdminStatus} from './admin-status.mjs';
 import {reserveOwnerAttempt,refundOwnerAttempt} from './owner-attempts.mjs';
 import {passkeyClientScript} from './owner-passkeys.mjs';
-import {authPage,shellPage,uiCsp,UI_PATHS,ADMIN_API_PATHS} from './admin-ui.mjs';
+import {authPage,shellPage,serveUiAsset,uiCsp,UI_PATHS,ADMIN_API_PATHS} from './admin-ui.mjs';
 import {qrSvg} from './qr-svg.mjs';
 import {claimSetupToken,completeSetup,formatTotpUri,getSetupState,markTotpVerified,saveOwnerAccount,verifyOwnerPassword} from './owner-setup.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -79,7 +79,8 @@ export function makeLocalAdminConsole({pool,adminTokenHash,port,clock=Date.now,s
    const list=await passkeys.list().catch(()=>[]);
    if(list.length){
     nonce=randomBytes(16).toString('base64url');
-    const pkBtn=`<div class="pk-login"><button type="button" class="primary" data-passkey="/admin/login/passkey" data-csrf="login" data-mode="authenticate">${uiText("Sign in with a passkey","Se connecter avec une passkey")}</button><p id="pk-msg" role="status" class="sm muted"></p></div><hr class="sep">`;
+    const label=uiText("Sign in with a passkey","Se connecter avec une passkey");
+    const pkBtn=`<div class="pk-login"><button type="button" class="primary pk-fingerprint" aria-label="${label}" title="${label}" data-passkey="/admin/login/passkey" data-csrf="login" data-mode="authenticate"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 1 18 0M6 12a6 6 0 0 1 12 0c0 3.3-.7 6-1.8 8M9 12a3 3 0 0 1 6 0c0 4.1-1 7-2.4 9M12 12c0 4.3-1.2 6.8-2.8 8.4M6 14c-.1 1.9-.6 3.4-1.4 4.5M9 14c-.2 1.8-.8 3.7-1.6 4.8M21 15a24 24 0 0 1-.9 4.1"/></svg></button><p id="pk-msg" role="status" class="sm muted"></p></div><hr class="sep">`;
     body=prefixHtml+pkBtn+loginPage();
     script=passkeyClientScript;
    }
@@ -157,18 +158,26 @@ export function makeLocalAdminConsole({pool,adminTokenHash,port,clock=Date.now,s
   try{
    const externalSetup=req.method==='GET'&&req.url?.split('?',1)[0]==='/admin/setup'&&
      ['cross-site','same-site'].includes(req.headers['sec-fetch-site']);
-   if((secure?!acceptRequest(req):(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!==host))||req.headers.origin&&req.headers.origin!==origin||req.headers['sec-fetch-site']&& !['same-origin','none'].includes(req.headers['sec-fetch-site']))return out(res,403,externalSetup?
+   const locale = uiOn&&uiLanguageRequest(req);
+   const externalLanguage = locale&&['cross-site','same-site'].includes(req.headers['sec-fetch-site'])&&
+     req.headers['sec-fetch-mode']==='navigate'&&req.headers['sec-fetch-dest']==='document'&&req.headers['sec-fetch-user']==='?1';
+   if((secure?!acceptRequest(req):(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!==host))||req.headers.origin&&req.headers.origin!==origin||req.headers['sec-fetch-site']&& !['same-origin','none'].includes(req.headers['sec-fetch-site'])&&!externalLanguage)return out(res,403,externalSetup?
     `<h1>${uiText("Access denied","Accès refusé")}</h1><p class="muted sm">${uiText("Paste the setup link directly into the address bar of a browser that can reach the owner console. If the link has expired, generate a new one on the server.","Copiez le lien d’amorçage et collez-le directement dans la barre d’adresse d’un navigateur ayant accès à la console propriétaire. Si le lien a expiré, générez-en un nouveau sur le serveur.")}</p>`:
     `<h1>${uiText("Access denied","Accès refusé")}</h1>`);
    const path=req.url.split('?',1)[0];
    const allowedPaths=['/','/admin','/admin/login','/admin/logout',...setupPaths,...(passkeys?['/admin/passkeys/options','/admin/passkeys/verify','/admin/passkeys/revoke','/admin/login/passkey/options','/admin/login/passkey/verify']:[]),...(uiOn?[...UI_PATHS,...ADMIN_API_PATHS]:[])];
    if(!allowedPaths.includes(path))return out(res,404,`<h1>${uiText("Not found","Introuvable")}</h1>`);
-   const locale = uiOn&&req.method==='GET'&&/^\/admin\?lang=(en|fr)$/.exec(req.url);
-   if(locale){res.writeHead(303,{...headers,Location:'/admin','Set-Cookie':uiLanguageCookie(locale[1],secure)});return res.end();}
+   if(locale){
+    const preference={'Set-Cookie':uiLanguageCookie(locale,secure)};
+    // Cross-site redirect chains would hit the console guard again. Complete
+    // the preference on a top-level document, with a same-origin next step.
+    if(externalLanguage)return renderInUiLanguage(locale,()=>out(res,200,`<a class="btn primary" href="/admin">${uiText("Continue to NOMADE","Continuer vers NOMADE")}</a>`,preference));
+    res.writeHead(303,{...headers,Location:'/admin',...preference});return res.end();
+   }
    if(req.url.includes('?')&&!(req.method==='GET'&&path==='/admin/setup'))return out(res,404,`<h1>${uiText("Not found","Introuvable")}</h1>`);
    const now=Math.floor(clock()/1000);
    if(req.method==='GET'&&path==='/'){res.writeHead(303,{...headers,Location:'/admin'});return res.end();}
-   if(uiOn&&req.method==='GET'&&ui.assets.has(path)){const a=ui.assets.get(path);if(req.headers['if-none-match']===a.etag){res.writeHead(304,{...headers,'Cache-Control':'no-cache',ETag:a.etag});return res.end();}res.writeHead(200,{...headers,'Cache-Control':'no-cache','Content-Type':a.type,ETag:a.etag});return res.end(a.body);}
+   if(uiOn&&(req.method==='GET'||req.method==='HEAD')&&ui.assets.has(path))return serveUiAsset(req,res,ui.assets.get(path),headers);
    if(uiOn&&path.startsWith('/admin/api/'))return await apiRequest(req,res,now);
    if(req.method==='GET'&&path==='/admin/setup'){
     const qs=req.url.includes('?')?new URLSearchParams(req.url.slice(req.url.indexOf('?')+1)):null;

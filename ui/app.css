@@ -315,6 +315,9 @@ td .meter{margin:0 0 4px}
 .qr-box{display:flex;justify-content:center;padding:12px;margin:10px 0;background:#fff;border-radius:8px;width:fit-content}
 .rec-codes{margin:8px 0;padding:10px;background:var(--surface);border-radius:6px;font-family:var(--mono);font-size:13px;line-height:1.6}
 .pk-login{margin:12px 0}.sep{border:0;border-top:1px solid var(--line);margin:14px 0}
+.pk-login{text-align:center}
+.pk-login .pk-fingerprint{display:inline-grid;place-items:center;width:60px;height:60px;padding:0;border-radius:18px}
+.pk-login #pk-msg:empty{display:none}
 .wiz-bar{display:flex;gap:6px;margin:12px 0 16px;padding:0;list-style:none}
 .wiz-bar li{flex:1;font-size:11px;text-align:center;padding:6px 4px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
 .wiz-bar li.cur{border-color:var(--accent,#0ea5e9);color:var(--text);font-weight:600}
@@ -341,10 +344,7 @@ td .meter{margin:0 0 4px}
 .connect-card{display:grid;gap:16px;min-width:0;padding:20px}
 .connect-card h2{font-size:19px}
 .connect-brand{display:flex;align-items:center;gap:12px}
-.connect-monogram{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:13px;font-weight:700;font-size:20px;background:var(--surface-2);color:var(--ink)}
-.connect-monogram.claude{background:#fae6db;color:#9c492a}
-.connect-monogram.chatgpt{background:#e0eee7;color:#145a43}
-.connect-monogram.antigravity{background:#e6eaff;color:#3e51a3}
+.connect-provider-icon{display:block;width:44px;height:44px;flex:0 0 44px;object-fit:contain;padding:7px;border-radius:13px;background:#fff}
 .connect-card details{border-top:1px solid var(--line);padding-top:12px}
 .connect-card summary{font-weight:600;cursor:pointer;padding:6px 0}
 .connect-card ol{padding-left:22px;margin:12px 0;display:grid;gap:8px}

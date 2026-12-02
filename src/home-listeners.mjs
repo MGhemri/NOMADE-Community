@@ -6,7 +6,7 @@
 // A global rate limit is taken before any MCP dispatch, so floods are refused before
 // token introspection.
 import {acceptsHomeConnectorIngress, acceptsHomeConnectorRequest} from './home-connector-identity.mjs';
-import {ACCESS_UI_PATHS,loadUiAssets} from './admin-ui.mjs';
+import {ACCESS_UI_PATHS,loadUiAssets,serveUiAsset} from './admin-ui.mjs';
 import {selectRoute} from './http-routes.mjs';
 
 export const HOME_VAULT_ROUTES = Object.freeze(new Set(['/vault/mcp', '/.well-known/oauth-protected-resource/vault/mcp']));
@@ -23,15 +23,7 @@ export function makeHomeHandlers({identity, adminIdentity = null, mcp, proposer 
   const publicHandler = (req, res) => {
     if (!acceptsHomeConnectorIngress(req, identity)) return refuse(res, 403);
     const asset = accessAssets.get(req.url);
-    if (asset && (req.method === 'GET' || req.method === 'HEAD')) {
-      const headers = {'Cache-Control': 'no-cache', 'Content-Type': asset.type, 'X-Content-Type-Options': 'nosniff', ETag: asset.etag};
-      if (req.headers['if-none-match'] === asset.etag) {
-        res.writeHead(304, headers);
-        return res.end();
-      }
-      res.writeHead(200, {...headers, 'Content-Length': asset.body.length});
-      return res.end(req.method === 'HEAD' ? undefined : asset.body);
-    }
+    if (asset && (req.method === 'GET' || req.method === 'HEAD')) return serveUiAsset(req,res,asset);
     if (HOME_VAULT_ROUTES.has(req.url) || proposer?.handles(req.url)) {
       const wait = globalLimit.take('mcp');
       if (wait > 0) return refuse(res, 429, wait);

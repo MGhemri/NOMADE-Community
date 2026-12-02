@@ -2,6 +2,7 @@ import {makeLocalAdminConsole} from './local-admin-console.mjs';
 import {makeAdminApi} from './admin-api.mjs';
 import {makeAdminGrantStatus,makeAdminGrantRevoker} from './admin-grant-status.mjs';
 import {ADMIN_API_PATHS,UI_PATHS,loadUiAssets} from './admin-ui.mjs';
+import {uiLanguageRequest} from './ui-language.mjs';
 
 // Owner web UI on the real NOMADE Home connector (opt-in: config.adminUi).
 //
@@ -43,11 +44,11 @@ export function buildHomeAdmin({pool,identity,acceptRequest,secondFactor,passkey
  const handler=console_.server.listeners('request')[0];
  const routes=new Set([...base,...UI_PATHS,...ADMIN_API_PATHS,...(passkeys?['/admin/passkeys/options','/admin/passkeys/verify','/admin/passkeys/revoke','/admin/login/passkey/options','/admin/login/passkey/verify']:[])]);
  return Object.freeze({
-  // Exact paths only; query string is allowed ONLY on GET /admin/setup (one-time bootstrap token).
+  // Exact paths only. Query strings are limited to setup and the language selector.
   handles:url=>typeof url==='string'&&routes.has(url.split('?',1)[0]),
   handle(req,res){
    const path=req.url.split('?',1)[0];
-   if(req.url.includes('?')&&!(req.method==='GET'&&path==='/admin/setup')){res.writeHead(400,{'Cache-Control':'no-store','Content-Type':'application/json'});return res.end('{"error":"Request refused"}');}
+   if(req.url.includes('?')&&!(req.method==='GET'&&path==='/admin/setup')&&!uiLanguageRequest(req)){res.writeHead(400,{'Cache-Control':'no-store','Content-Type':'application/json'});return res.end('{"error":"Request refused"}');}
    return handler(req,res);
   },
   api
