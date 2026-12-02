@@ -13,9 +13,9 @@ const listen = () => new Promise(resolve => {
   const server = createServer((req, res) => {
     if (req.url === '/.well-known/oauth-protected-resource/vault/mcp') {
       res.setHeader('content-type', 'application/json');
-      return res.end(JSON.stringify({resource: 'https://x.example/vault/mcp'}));
+      return res.end(JSON.stringify({resource: `http://${req.headers.host}/vault/mcp`}));
     }
-    res.statusCode = 401; res.end('{}');
+    res.statusCode = 401; res.setHeader('www-authenticate','Bearer'); res.end('{}');
   });
   server.listen(0, '127.0.0.1', () => resolve({server, origin: `http://127.0.0.1:${server.address().port}`}));
 });
