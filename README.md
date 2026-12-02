@@ -38,7 +38,7 @@ NOMADE gives your AI assistants a **shared document-based memory**. It is self-h
 
 - **Targeted retrieval**: a project map at the beginning of each conversation, followed by project-specific context retrieval (Context Engine), with cited sources.
 - **Controlled submissions**: AI assistants submit reports. Nothing is written without the explicit consent of the installation owner.
-- **Security by default**: OAuth 2.1 with PKCE, passkeys or TOTP, read-only access by default, an owner console protected by passkey and TOTP (private on your Tailscale network, or public through Tailscale Funnel if you choose), immediate revocation, and encrypted backups.
+- **Security by default**: OAuth 2.1 with PKCE, passkeys or TOTP, read-only access by default, an owner console protected by a passkey or a password with TOTP (private on your Tailscale network, or public through Tailscale Funnel if you choose), immediate revocation, and encrypted backups.
 - **Your data stays with you**: no paid service is required, and no data is sent anywhere other than to the assistants you authorize.
 
 ### Integrations and roadmap
@@ -68,7 +68,7 @@ NOMADE donne à vos assistants IA une **mémoire documentaire commune**. Elle es
 
 - **Lecture ciblée** : carte des projets en début de conversation, puis reprise par projet (Context Engine) avec les sources citées.
 - **Dépôt sous contrôle** : les IA déposent des rapports. Rien n'est écrit sans le consentement explicite du propriétaire de l'installation.
-- **Sécurité par défaut** : OAuth 2.1 avec PKCE, passkeys ou TOTP, lecture seule par défaut, console propriétaire protégée par passkey et TOTP (privée sur votre réseau Tailscale, ou publique via Tailscale Funnel si vous le choisissez), révocation immédiate, sauvegardes chiffrées.
+- **Sécurité par défaut** : OAuth 2.1 avec PKCE, passkeys ou TOTP, lecture seule par défaut, console propriétaire protégée par une passkey ou un mot de passe avec TOTP (privée sur votre réseau Tailscale, ou publique via Tailscale Funnel si vous le choisissez), révocation immédiate, sauvegardes chiffrées.
 - **Vos données restent chez vous** : aucun service payant requis, aucune donnée envoyée ailleurs qu'aux assistants que vous autorisez.
 
 ### Intégrations et feuille de route
