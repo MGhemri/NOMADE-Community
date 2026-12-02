@@ -16,7 +16,7 @@ You will receive an acknowledgment. Fixes are published with a security advisory
 
 ### Scope
 
-The Home connector (OAuth, MCP, private administration console), document submission and publication chain, installation, backup and restore tools are in scope.
+The Home connector (OAuth, MCP, authenticated administration console), document submission and publication chain, installation, backup and restore tools are in scope.
 
 Third-party deployments, their configurations and external services (AI providers, hosting providers) are out of scope.
 
@@ -26,7 +26,7 @@ Expected guarantees are detailed in `docs/guide/securite.md`:
 
 - read-only by default;
 - explicit owner consent for every write permission;
-- administration console not publicly exposed;
+- administration console on a separate listener, optionally exposed with explicit owner consent and protected by HTTPS, owner authentication and CSRF checks;
 - secrets encrypted at rest;
 - immediate and persistent revocation.
 
@@ -48,7 +48,7 @@ Vous recevrez un accusé de réception. Les correctifs sont publiés avec un avi
 
 ### Périmètre
 
-Sont concernés : le connecteur Home (OAuth, MCP, console privée), la chaîne de dépôt et de publication documentaire, les outils d'installation, de sauvegarde et de restauration.
+Sont concernés : le connecteur Home (OAuth, MCP, console d'administration authentifiée), la chaîne de dépôt et de publication documentaire, les outils d'installation, de sauvegarde et de restauration.
 
 Les déploiements de tiers, leurs configurations et les services externes (fournisseurs d'IA, hébergeurs) sont hors périmètre.
 
@@ -58,7 +58,7 @@ Les garanties attendues sont détaillées dans `docs/guide/securite.md` :
 
 - lecture seule par défaut ;
 - consentement explicite du propriétaire pour chaque droit d'écriture ;
-- console d'administration non exposée publiquement ;
+- console d'administration sur un listener séparé, exposée facultativement avec le consentement explicite du propriétaire, protégée par HTTPS, l'authentification propriétaire et les contrôles CSRF ;
 - secrets chiffrés au repos ;
 - révocation immédiate et durable.
 
