@@ -32,6 +32,7 @@ test('owner API reports null on failure and only exposes aggregate data',async()
  const active=await makeAdminApi({pool,clients,environment:'home',grantStatus:async()=>new Map([['nomade-home-claude',2]])}).agents();
  assert.equal(active.grant_status_available,true);
  assert.equal(active.agents[0].active_grants,2);
- assert.equal(active.agents[0].callback_uri,'https://example.invalid/callback');
+ assert.equal(active.agents[0].callback_host,'example.invalid');
+ assert.equal(active.agents[0].callback_uri,undefined);
  assert.doesNotMatch(JSON.stringify(active),/ciphertext|grant_ref|accountId|access_token/);
 });
