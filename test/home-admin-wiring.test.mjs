@@ -91,3 +91,13 @@ test('agents list shows the Home reader clients without callback paths or secret
  assert.equal(a.agents[0].label,'ChatGPT');assert.equal(a.agents[0].role,'Lecture de NOMADE Home');
  assert.doesNotMatch(JSON.stringify(a),/connector\/oauth|secret|token/i);
 });
+
+test('grant revocation route is owner-only, POST-only, and disabled without grant wiring',async()=>{
+ const path='/admin/api/revoke-agent',body={client_id:'nomade-home-chatgpt'};
+ assert.equal(admin.handles(path),true);
+ assert.equal((await call('POST',path,{session:false,body,headers:{origin:identity.origin}})).status,401);
+ assert.equal((await call('POST',path,{body,headers:{origin:identity.origin}})).status,403);
+ assert.equal((await call('POST',path,{body,headers:{origin:'https://foreign.invalid','x-aimh-csrf':csrf(token)}})).status,403);
+ assert.equal((await call('GET',path)).status,404);
+ assert.equal((await post(path,body)).status,404);
+});

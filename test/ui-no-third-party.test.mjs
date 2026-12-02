@@ -52,7 +52,9 @@ test('access windows use the transparent logo, centred, readable in light and da
   assert.equal(png.subarray(1,4).toString(),'PNG');
   assert.equal(png[25],6,'RGBA colour type: transparent background');
   const css=readFileSync('ui/app.css','utf8');
-  assert.match(css,/\.access-logo\{display:flex;justify-content:center/);
+  assert.match(css,/\.access-logo\{display:flex;justify-content:center;flex-direction:column;align-items:center/);
+  assert.match(html,/<p class="access-slogan">Your memory\. Your infrastructure\. Any AI\.<\/p>/);
+  assert.match(html,/<div class="access-body">/);
   assert.match(css,/:root\[data-theme="dark"\] \.logo-access\{background:#f7f7f5/);
   assert.match(css,/prefers-color-scheme:dark\)\{:root\[data-theme="auto"\] \.logo-access\{background:#f7f7f5/);
 });

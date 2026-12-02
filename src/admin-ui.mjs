@@ -13,7 +13,7 @@ const files=Object.freeze({
  '/admin/ui/assets/nomade-access-logo.png':['assets/nomade-access-logo.png','image/png']
 });
 export const UI_PATHS=Object.freeze(Object.keys(files));
-export const ADMIN_API_PATHS=Object.freeze(['overview','projects','tree','agents','activity','system','proposals','passkeys','note','propose'].map(n=>'/admin/api/'+n));
+export const ADMIN_API_PATHS=Object.freeze(['overview','projects','tree','agents','activity','system','proposals','passkeys','note','propose','revoke-agent'].map(n=>'/admin/api/'+n));
 export function loadUiAssets(dir=new URL('../ui/',import.meta.url)){
  const map=new Map();
  for(const [url,[file,type]] of Object.entries(files)){
@@ -28,7 +28,7 @@ export const uiCsp=nonce=>UI_CSP+"; script-src 'self'"+(nonce?" 'nonce-"+nonce+"
 const head=title=>'<!doctype html><html lang="fr" data-theme="auto"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>'+title+'</title><link rel="stylesheet" href="/admin/ui/app.css"></head>';
 // Wrapper used for login, setup and error pages (server rendered, optional nonced script).
 export function authPage({title='NOMADE',body,banner='',nonce=null,script=''}){
- return head(title+' — NOMADE')+'<body><div class="stage page"><main class="auth" id="main"><div class="access-logo"><img class="logo-access" src="/admin/ui/assets/nomade-access-logo.png" alt="NOMADE — Your memory. Your infrastructure. Any AI." width="240" height="30"><p class="access-slogan">Your memory. Your infrastructure. Any AI.</p></div>'+banner+body+'</main></div>'+(nonce&&script?'<script nonce="'+nonce+'">'+script+'</script>':'')+'</body></html>';
+ return head(title+' — NOMADE')+'<body><div class="stage page"><main class="auth" id="main"><div class="access-logo"><img class="logo-access" src="/admin/ui/assets/nomade-access-logo.png" alt="NOMADE" width="240" height="30"><p class="access-slogan">Your memory. Your infrastructure. Any AI.</p></div><div class="access-body">'+banner+body+'</div><footer class="access-footer">NOMADE · Accès sécurisé</footer></main></div>'+(nonce&&script?'<script nonce="'+nonce+'">'+script+'</script>':'')+'</body></html>';
 }
 export function shellPage({csrf,nonce,envLabel,hasPasskeys}){
  const nav='<ul id="nav"></ul>';

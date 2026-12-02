@@ -279,7 +279,7 @@ dialog[open]{animation:pop .16s var(--ease)}
 .u30{width:100%;justify-content:flex-start}
 
 /* Access windows (login, consent, access errors): transparent logo, centred. Black on transparent -> light pad in dark mode. */
-.access-logo{display:flex;justify-content:center;padding-bottom:var(--s-2)}
+.access-logo{display:flex;justify-content:center;flex-direction:column;align-items:center;gap:12px;padding:8px 0 24px;border-bottom:1px solid var(--line)}
 .logo-access{display:block;width:240px;max-width:100%;height:auto;margin:0 auto}
 :root[data-theme="dark"] .logo-access{background:#f7f7f5;padding:10px 18px;border-radius:10px;box-sizing:content-box}
 @media (prefers-color-scheme:dark){:root[data-theme="auto"] .logo-access{background:#f7f7f5;padding:10px 18px;border-radius:10px;box-sizing:content-box}}
@@ -306,7 +306,7 @@ dialog[open]{animation:pop .16s var(--ease)}
 td .meter{margin:0 0 4px}
 .head-actions{display:flex;gap:var(--s-2);flex-wrap:wrap}
 @media (max-width:640px){.kv{grid-template-columns:1fr}.kv dt{margin-top:6px}}
-.access-slogan{margin:8px 0 0;font-size:13px;letter-spacing:.03em;color:var(--muted);text-align:center}
+.access-slogan{margin:8px 0 0;font-size:12px;letter-spacing:.025em;color:var(--ink-2);text-align:center;line-height:1.55}
 .setup-hint{margin-top:14px;line-height:1.5}
 .setup-step{margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2,var(--surface))}
 .setup-step h3{margin:0 0 8px;display:flex;align-items:center;justify-content:space-between;font-size:15px}
@@ -321,3 +321,38 @@ td .meter{margin:0 0 4px}
 .wiz-bar li.done{background:rgba(16,185,129,.12);border-color:rgba(16,185,129,.4);color:#10b981}
 .wiz-nav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px}
 .wiz-sum{list-style:none;padding:0;margin:12px 0}.wiz-sum li{padding:6px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;font-size:14px}
+
+/* Branded access screens: the same layout for login, setup and OAuth consent. */
+.stage.page{min-height:100vh;min-height:100dvh;background:radial-gradient(ellipse at 50% 0,var(--accent-soft),transparent 62%),var(--bg);padding:32px 16px}
+.stage.page .auth{width:min(480px,100%);padding:clamp(20px,5vw,36px);border-radius:22px;gap:24px;box-shadow:0 18px 60px -24px rgba(0,0,0,.22)}
+.access-body{display:grid;gap:16px;min-width:0;overflow-wrap:anywhere}
+.access-body h1,.access-body h2{font-size:clamp(21px,4vw,26px);line-height:1.25}
+.access-body form{gap:14px}
+.access-body input:not([type=checkbox]):not([type=radio]):not([type=hidden]){width:100%;min-width:0;min-height:46px}
+.access-body button{padding:10px 14px}
+.access-body button[value=deny]{color:var(--ink-2)}
+.access-footer{padding-top:16px;border-top:1px solid var(--line);color:var(--ink-3);font-size:12px;text-align:center}
+.access-slogan{margin:0;max-width:100%}
+@media(max-width:480px){.stage.page{padding:16px 12px}.stage.page .auth{padding:22px 18px;gap:20px}.logo-access{width:min(220px,90%)}}
+/* Assistant connection center */
+.connect-intro{display:grid;gap:8px;padding:24px;margin-bottom:20px;background:var(--accent-soft);border:1px solid var(--line);border-radius:var(--r-3)}
+.connect-intro h2{font-size:21px}
+.connect-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;align-items:start}
+.connect-card{display:grid;gap:16px;min-width:0;padding:20px}
+.connect-card h2{font-size:19px}
+.connect-brand{display:flex;align-items:center;gap:12px}
+.connect-monogram{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:13px;font-weight:700;font-size:20px;background:var(--surface-2);color:var(--ink)}
+.connect-monogram.claude{background:#fae6db;color:#9c492a}
+.connect-monogram.chatgpt{background:#e0eee7;color:#145a43}
+.connect-monogram.antigravity{background:#e6eaff;color:#3e51a3}
+.connect-card details{border-top:1px solid var(--line);padding-top:12px}
+.connect-card summary{font-weight:600;cursor:pointer;padding:6px 0}
+.connect-card ol{padding-left:22px;margin:12px 0;display:grid;gap:8px}
+.connect-profile{display:grid;gap:10px;padding:12px;background:var(--surface-2);border-radius:var(--r-2);min-width:0}
+.connect-field{display:grid;gap:4px}
+.connect-value{display:flex;align-items:center;gap:8px;min-width:0}
+.connect-value code{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}
+.connect-value button{flex-shrink:0}
+.connect-help{margin-top:20px;display:grid;gap:12px}
+.connect-help code{overflow-wrap:anywhere}
+.connect-status{display:flex;gap:6px;flex-wrap:wrap}

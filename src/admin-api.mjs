@@ -28,7 +28,7 @@ const bad=code=>{throw problem(400,code);};
 // the documentary generation currently served (NOMADE Home swaps generations
 // without restarting). `proposalsPolicy` explains why writing is unavailable
 // when `proposals` is null (e.g. Home: deposits need an agent OAuth grant).
-export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,proposals:propSrc=null,proposalsPolicy='proposals_not_enabled',generation=null,clients=[],environment='local-test',system:systemSrc=null,clock=()=>Date.now(),publicOrigin=null}){
+export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,proposals:propSrc=null,proposalsPolicy='proposals_not_enabled',generation=null,clients=[],environment='local-test',system:systemSrc=null,clock=()=>Date.now(),publicOrigin=null,grantStatus=null,grantRevoke=null}){
  if(typeof pool?.query!=='function')throw Error('Explicit pool required');
  const agentRows=clients.map(c=>{
   const known=identityLabel(c.agentId),label=known?.label??clip(c.agentId,64),role=known?.role??'Client pré-enregistré';
@@ -122,7 +122,15 @@ export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,
    catch{return unavailable('system_metrics_unavailable');}
   },
   async agents(){
-   return {available:true,agents:agentRows,last_use_available:false,revocation_available:false};
+   let counts=null;
+   try{if(home&&grantStatus)counts=await grantStatus(agentRows.map(a=>a.client_id));}catch{/* Unknown is not zero. */}
+   const agents=agentRows.map(a=>({...a,active_grants:counts?.get(a.client_id)??null}));
+   return {available:true,agents,mcp_url:home&&publicOrigin?publicOrigin+'/vault/mcp':null,grant_status_available:counts!==null,last_use_available:false,revocation_available:home&&typeof grantRevoke==='function'};
+  },
+  async revokeAgent(input){
+   if(!home||typeof grantRevoke!=='function')throw problem(404,'Grant management unavailable');
+   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==1||typeof input.client_id!=='string'||!agentRows.some(a=>a.client_id===input.client_id))bad('Invalid request');
+   return await grantRevoke(input.client_id);
   },
   async activity(){
    if(home)return {available:true,sources:{},items:[],reason:'home_activity_not_available'};
