@@ -9,7 +9,7 @@
 // step fails (or the public address answers wrongly), the previous state is restored and the
 // restoration is verified. NOMADE never says "stays private" unless that was verified.
 // Exit codes: 0 public and verified from the Internet; 4 published, verification pending
-// (DNS propagation); 2 declined; 1 failed, nothing public (verified); 3 failed and a public
+// (DNS propagation); 2 declined; 1 failed, no new exposure verified; 3 failed and a public
 // exposure may remain: run `off` and check `tailscale funnel status`.
 // Reads only the host name and the console port from the configuration; never prints a secret.
 import {execFile} from 'node:child_process';
@@ -89,7 +89,7 @@ export async function rollback(target, before, touched, {run: exec, probeLocal, 
   await apply();
   let now = await readNetwork(exec, host);
   // Some Tailscale builds leave only the AllowFunnel flag behind. If nothing public existed before,
-  // a full reset cannot destroy anything the owner had, and the private mapping is then rebuilt.
+  // only reset when both snapshots contain no unrelated configuration.
   if (now && touched.some(port => now.funnel(port) && !before.funnel(port)) && !before.anyFunnel && before.raw && Object.keys(before.raw.TCP ?? {}).every(p => touched.includes(Number(p))) && Object.keys(now.raw.TCP ?? {}).every(p => touched.includes(Number(p))) && [before.raw, now.raw].every(raw => Object.keys(raw).every(k => ['TCP','AllowFunnel'].includes(k) || (raw[k] && typeof raw[k] === 'object' && !Object.keys(raw[k]).length)))) {
     await exec('tailscale', ['funnel', 'reset']);
     await apply();
@@ -166,7 +166,7 @@ export async function disablePublic(target, {run: exec = run, probeLocal, log = 
   probeLocal ??= () => probeHttpsConsole({host, connectHost: '127.0.0.1', port: adminPort});
   const before = await readNetwork(exec, host);
   const ports = mappings(target).map(([port]) => port);
-  const touchedBefore = {funnel: () => false, forward: port => (port === adminPort ? `127.0.0.1:${adminPort}` : null), anyFunnel: before?.anyFunnel ?? true};
+  const touchedBefore = {funnel: () => false, forward: port => (port === adminPort ? `127.0.0.1:${adminPort}` : null), anyFunnel: before?.anyFunnel ?? true, raw: before?.raw};
   const result = await rollback(target, touchedBefore, ports, {run: exec, probeLocal, log: () => {}});
   const closed = result.exposed === false && result.restored && result.privateOk;
   log(closed ? t(`NOMADE n'est plus public (vérifié). La console reste disponible sur votre réseau Tailscale : https://${host}:${adminPort}/admin`, `NOMADE is no longer public (verified). The console stays available on your Tailscale network: https://${host}:${adminPort}/admin`)
