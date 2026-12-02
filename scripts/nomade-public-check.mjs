@@ -77,7 +77,7 @@ const CHECKS = (host, adminPort) => {
     {id: 'console-not-on-public-port', port: 443, path: '/admin', expect: r => r.status === 404 ? null
       : `the console must not be routed on the MCP address, got ${r.status}`},
     {id: 'console-login', port: adminPort, path: '/admin', expect: r => {
-      const ok = (r.status === 200 && /NOMADE/i.test(r.text)) || (r.status === 303 && typeof r.headers.location === 'string');
+      const ok = (r.status === 200 && /NOMADE/i.test(r.text) && /(?:\/admin\/login|\/admin\/setup)/.test(r.text)) || (r.status === 303 && ['/admin/login','/admin/setup',`${origin}:${adminPort}/admin/login`,`${origin}:${adminPort}/admin/setup`].includes(r.headers.location));
       return ok ? null : `expected the NOMADE console (200 or 303), got ${r.status}`;
     }}
   ];
