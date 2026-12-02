@@ -3,9 +3,16 @@ Copyright 2026 Ghemri M
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-The name "NOMADE" and the NOMADE logo identify the official project. The
-Apache License does not grant permission to use them (section 6); see
-CONTRIBUTING.md for their use in forks and derived distributions.
+The name NOMADE and its logo identify the official project. See TRADEMARK.md
+for the separate brand policy, including non-commercial derivative names and
+prior written permission for commercial branding. Software rights and customary
+origin references under Apache License 2.0 (section 6) are unchanged.
+
+Le nom NOMADE et son logo identifient le projet officiel. Voir TRADEMARK.md
+pour la politique de marque distincte, notamment les noms des projets dérivés
+non commerciaux et l'autorisation écrite préalable pour la marque commerciale.
+Les droits sur le logiciel et les mentions usuelles d'origine prévus par la
+licence Apache 2.0 (section 6) restent inchangés.
 
 Third-party software
 --------------------
@@ -20,3 +27,15 @@ are not included in this distribution. They remain under their own licenses:
   0BSD and BlueOak-1.0.0 licenses.
 
 `npm ls --omit=dev --all` lists the exact set for a given lockfile.
+
+Logiciels tiers (français)
+-------------------------
+NOMADE est distribué sous forme de code source. Ses dépendances d'exécution
+sont installées depuis le registre npm par `npm ci` (voir package.json et
+package-lock.json) et ne sont pas incluses dans cette distribution. Elles
+restent soumises à leurs propres licences :
+
+- mariadb (MariaDB Connector/Node.js) : LGPL-2.1-or-later, bibliothèque distincte utilisée sans modification.
+- oidc-provider, @modelcontextprotocol/sdk, @simplewebauthn/server et leurs dépendances transitives : MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD et BlueOak-1.0.0.
+
+`npm ls --omit=dev --all` liste les dépendances exactes pour un lockfile donné.

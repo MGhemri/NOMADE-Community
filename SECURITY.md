@@ -1,6 +1,42 @@
-# Sécurité
+# Security / Sécurité
 
-## Signaler une vulnérabilité
+[English](#english) · [Français](#français)
+
+## English
+
+### Reporting a vulnerability
+
+Do not publish exploitable details in a public issue. Use the project's GitHub **Report a vulnerability** feature (private security advisory). Include:
+
+- the version (`package.json`) or commit;
+- impact and conditions (configuration, identity profile, public or private exposure);
+- reproduction steps, using fictional data only.
+
+You will receive an acknowledgment. Fixes are published with a security advisory and release note.
+
+### Scope
+
+The Home connector (OAuth, MCP, private administration console), document submission and publication chain, installation, backup and restore tools are in scope.
+
+Third-party deployments, their configurations and external services (AI providers, hosting providers) are out of scope.
+
+### Design principles
+
+Expected guarantees are detailed in `docs/guide/securite.md`:
+
+- read-only by default;
+- explicit owner consent for every write permission;
+- administration console not publicly exposed;
+- secrets encrypted at rest;
+- immediate and persistent revocation.
+
+Any deviation from these guarantees is treated as a vulnerability.
+
+---
+
+## Français
+
+### Signaler une vulnérabilité
 
 Ne publiez pas de détail exploitable dans une issue publique. Utilisez la fonction **« Report a vulnerability »** (avis de sécurité privé) du dépôt GitHub du projet. Indiquez :
 
@@ -10,13 +46,13 @@ Ne publiez pas de détail exploitable dans une issue publique. Utilisez la fonct
 
 Vous recevrez un accusé de réception. Les correctifs sont publiés avec un avis de sécurité et une note de version.
 
-## Périmètre
+### Périmètre
 
 Sont concernés : le connecteur Home (OAuth, MCP, console privée), la chaîne de dépôt et de publication documentaire, les outils d'installation, de sauvegarde et de restauration.
 
 Les déploiements de tiers, leurs configurations et les services externes (fournisseurs d'IA, hébergeurs) sont hors périmètre.
 
-## Principes de conception
+### Principes de conception
 
 Les garanties attendues sont détaillées dans `docs/guide/securite.md` :
 

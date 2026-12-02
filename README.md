@@ -23,7 +23,7 @@ Open-source · Self-hosted · Shared AI memory
 [![GitHub stars](https://img.shields.io/github/stars/nomade-project/NOMADE-Community?style=flat-square&label=stars)](https://github.com/nomade-project/NOMADE-Community/stargazers)
 [![Downloads](https://img.shields.io/github/downloads/nomade-project/NOMADE-Community/total?style=flat-square)](https://github.com/nomade-project/NOMADE-Community/releases)
 
-[**English**](#english) · [**Français**](#français) · [Installation](docs/guide/installation-automatique.md) · [Documentation](docs/guide/index.md) · [Releases](https://github.com/nomade-project/NOMADE-Community/releases) · [Contribute](CONTRIBUTING.md)
+[**English**](#english) · [**Français**](#français) · [Installation](docs/guide/installation-automatique.md) · [Documentation](docs/guide/index.md) · [Releases](https://github.com/nomade-project/NOMADE-Community/releases) · [Contribute](CONTRIBUTING.md) · [Brand / Marque](TRADEMARK.md)
 
 </div>
 
@@ -58,7 +58,7 @@ A fresh installation contains no user projects, only the system project **“NOM
 
 ### License
 
-NOMADE is distributed under the [Apache-2.0 license](LICENSE). See also [NOTICE](NOTICE), [SECURITY.md](SECURITY.md) for reporting vulnerabilities, and [CONTRIBUTING.md](CONTRIBUTING.md) for contributing.
+NOMADE is distributed under the [Apache-2.0 license](LICENSE). See also [NOTICE](NOTICE), [SECURITY.md](SECURITY.md) for reporting vulnerabilities, and [CONTRIBUTING.md](CONTRIBUTING.md) for contributing. See the [brand policy](TRADEMARK.md) for independent community naming and commercial branding. The software remains Apache-2.0, including commercial use under that license.
 
 ---
 
@@ -88,4 +88,4 @@ Une installation neuve ne contient aucun projet utilisateur, seulement le projet
 
 ### Licence
 
-NOMADE est distribué sous [licence Apache-2.0](LICENSE). Voir aussi [NOTICE](NOTICE), [SECURITY.md](SECURITY.md) pour signaler une vulnérabilité et [CONTRIBUTING.md](CONTRIBUTING.md) pour contribuer.
+NOMADE est distribué sous [licence Apache-2.0](LICENSE). Voir aussi [NOTICE](NOTICE), [SECURITY.md](SECURITY.md) pour signaler une vulnérabilité et [CONTRIBUTING.md](CONTRIBUTING.md) pour contribuer. La [politique de marque](TRADEMARK.md) encadre les noms des projets communautaires indépendants et l'utilisation commerciale de la marque. Le logiciel reste sous Apache-2.0, y compris pour les usages commerciaux permis par cette licence.
