@@ -10,7 +10,7 @@ const listen = handler => new Promise(resolve => {
 const nomade = (req, res) => {
   if (req.url === '/.well-known/oauth-protected-resource/vault/mcp') {
     res.setHeader('content-type', 'application/json');
-    return res.end(JSON.stringify({resource: 'https://x.example/vault/mcp'}));
+    return res.end(JSON.stringify({resource: `http://${req.headers.host}/vault/mcp`}));
   }
   if (req.url === '/vault/mcp') {
     res.statusCode = 401;
@@ -86,4 +86,17 @@ test('client option selects the predefined client', async () => {
     assert.deepEqual([gpt.connector.clientId, gpt.connector.redirectUri], ['nomade-home-chatgpt', null]);
     assert.equal((await checkInstance(origin, {client: 'other'})).code, 'UNKNOWN_CLIENT');
   } finally { server.close(); }
+});
+
+test('discovery alone cannot validate a foreign or broken MCP endpoint', async () => {
+ for(const foreign of [true,false]){
+  const {server,origin}=await listen((req,res)=>{
+   if(req.url.startsWith('/.well-known/')){
+    res.setHeader('content-type','application/json');
+    return res.end(JSON.stringify({resource:foreign?'https://other.example/vault/mcp':`http://${req.headers.host}/vault/mcp`}));
+   }
+   res.statusCode=404;res.end();
+  });
+  try{assert.equal((await checkInstance(origin)).code,'NOT_NOMADE');}finally{server.close();}
+ }
 });
