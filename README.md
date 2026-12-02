@@ -30,7 +30,7 @@ Open-source · Self-hosted · Shared AI memory
 ---
 
 > **Release candidate · Version candidate**  
-> Installer and documentation for [NOMADE RC.2](https://github.com/nomade-project/NOMADE-Community/releases/tag/v1.0.0-rc.2). / Installateur et documentation de NOMADE RC.2.
+> Installer and documentation for [NOMADE RC.3](https://github.com/nomade-project/NOMADE-Community/releases/tag/v1.0.0-rc.3). / Installateur et documentation de NOMADE RC.3.
 
 ## English
 
@@ -48,7 +48,7 @@ NOMADE gives your AI assistants a **shared document-based memory**. It is self-h
 
 ### Getting started
 
-For a dedicated fresh Debian or Raspberry Pi OS host, see the [experimental automatic installer](docs/guide/installation-automatique.md). The manual guide remains available. The installer downloads the `v1.0.0-rc.2` release tag. The installer can open NOMADE through Tailscale Funnel so that no VPN client is needed on the browsing device (experimental, optional, reversible).
+For a dedicated fresh Debian or Raspberry Pi OS host, see the [experimental automatic installer](docs/guide/installation-automatique.md). The manual guide remains available. The installer downloads the `v1.0.0-rc.3` release tag. The installer can open NOMADE through Tailscale Funnel so that no VPN client is needed on the browsing device (experimental, optional, reversible).
 
 A fresh installation contains no user projects, only the system project **“NOMADE — Guide & Documentation”**. Your AI assistants can therefore help you install and use NOMADE from their first connection.
 
@@ -78,7 +78,7 @@ NOMADE donne à vos assistants IA une **mémoire documentaire commune**. Elle es
 
 ### Démarrer
 
-Sur une machine Debian ou Raspberry Pi OS vierge et dédiée, voir [l'installation automatique expérimentale](docs/guide/installation-automatique.md). Le guide manuel reste disponible. L’installateur télécharge le tag `v1.0.0-rc.2`. L'installateur peut ouvrir NOMADE via Tailscale Funnel pour qu'aucun client VPN ne soit nécessaire sur l'appareil qui navigue (expérimental, facultatif, réversible).
+Sur une machine Debian ou Raspberry Pi OS vierge et dédiée, voir [l'installation automatique expérimentale](docs/guide/installation-automatique.md). Le guide manuel reste disponible. L’installateur télécharge le tag `v1.0.0-rc.3`. L'installateur peut ouvrir NOMADE via Tailscale Funnel pour qu'aucun client VPN ne soit nécessaire sur l'appareil qui navigue (expérimental, facultatif, réversible).
 
 Une installation neuve ne contient aucun projet utilisateur, seulement le projet système **« NOMADE — Guide & Documentation »**. Vos IA peuvent donc vous aider à installer et utiliser NOMADE dès la première connexion.
 
