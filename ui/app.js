@@ -279,6 +279,28 @@ function connectProvider(p,agents,canRevoke,mcpUrl){
  (profiles.length?profiles.map(a=>connectProfile(a,canRevoke)).join(""):`<div class="connect-profile"><p class="muted sm">${uiText("This reader is not enabled yet. Prepare these settings, then enable the reader on the NOMADE server.","Ce lecteur n’est pas encore activé. Préparez ces paramètres, puis lancez l’activation sur le serveur NOMADE.")}</p>`+connectField(uiText("MCP URL","URL MCP"),mcpUrl)+connectField(uiText("OAuth client","Client OAuth"),p.client)+connectField(uiText("Owner command","Commande propriétaire"),'sudo node /opt/nomade/current/scripts/nomade-enable-client.mjs '+p.key+(p.key==="chatgpt"?uiText(" --callback '<exact callback URL>'"," --callback '<URL de retour exacte>'"):""))+'<p class="xs muted">'+(p.key==="chatgpt"?`${uiText("Replace the quoted placeholder with the exact callback shown by ChatGPT.","Remplacez le texte entre guillemets par le retour exact fourni par ChatGPT.")} `:"")+`${uiText("After enabling the reader, restart the service and refresh this page.","Après activation, redémarrez le service puis actualisez cette page.")}</p>`+connectField(uiText("Restart the service","Redémarrer le service"),"sudo systemctl restart nomade-home")+'</div>')+
  '<details '+(profiles.length?'':'open')+`><summary>${uiText("Connection guide","Guide de connexion")}</summary><ol>`+p.steps.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol>'+(p.key==='claude'?connectField(uiText("Add the marketplace","Ajouter le catalogue"),"/plugin marketplace add nomade-project/NOMADE-Community")+connectField(uiText("Install the plugin","Installer le plugin"),"/plugin install nomade-home@nomade"):"")+'</details></article>';
 }
+function chatgptSetup(agents,mcpUrl){
+ const profiles=agents.filter(a=>/^nomade-home-chatgpt(?:-|$)/.test(a.client_id));
+ const profile=profiles.find(a=>a.scopes?.some(s=>s.scope==="mcp:read")&&a.scopes?.some(s=>s.scope==="mcp:propose"))||
+  profiles.find(a=>a.client_id==="nomade-home-chatgpt");
+ const url=profile?.mcp_url||mcpUrl;
+ if(!url)return "";
+ const config={name:"Nomade ChatGPT",
+  description:uiText("Read approved NOMADE projects and notes, and submit reports when authorized.","Consultez les projets et notes approuvés de NOMADE et déposez des rapports si vous y êtes autorisé."),
+  serverUrl:url,authentication:"OAuth",
+  oauth:{clientId:profile?.client_id||"nomade-home-chatgpt",scopes:profile?.scopes?.map(s=>s.scope)||["mcp:read"]}};
+ return `<section class="card connect-help"><h2>${uiText("Prepare my ChatGPT plugin","Préparer mon plugin ChatGPT")}</h2>
+ <p class="sm">${uiText("In ChatGPT Plugins, add a custom MCP server. Copy these settings, choose OAuth with static credentials and leave the client secret blank.","Dans les plugins ChatGPT, ajoutez un serveur MCP personnalisé. Copiez ces paramètres, choisissez OAuth avec identifiants statiques et laissez le secret client vide.")}</p>
+ ${connectField(uiText("Plugin name","Nom du plugin"),config.name)}
+ ${connectField("Description",config.description)}
+ ${connectField(uiText("MCP URL","URL MCP"),config.serverUrl)}
+ ${connectField(uiText("OAuth client","Client OAuth"),config.oauth.clientId)}
+ ${connectField(uiText("OAuth scopes","Autorisations OAuth"),config.oauth.scopes.join(" "))}
+ ${profile?"":`<p class="sm">${uiText("Enable the reader using the exact callback shown by ChatGPT and the owner command in the ChatGPT card before signing in.","Avant de vous connecter, activez le lecteur avec le retour exact affiché par ChatGPT et la commande propriétaire de la carte ChatGPT.")}</p>`}
+ <p class="sm">${uiText("Install the plugin in ChatGPT, approve access in NOMADE and ask for the project map in a new chat.","Installez le plugin dans ChatGPT, autorisez l’accès dans NOMADE et demandez la carte des projets dans un nouveau chat.")}</p>
+ <button class="btn" type="button" data-chatgpt-config="${esc(JSON.stringify(config))}">${uiText("Download settings","Télécharger les paramètres")}</button>
+ <a class="btn ghost" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">${uiText("Open ChatGPT Plugins","Ouvrir les plugins ChatGPT")}</a></section>`;
+}
 V.agents=async el=>{
  const r=await api("agents"),agents=Array.isArray(r.agents)?r.agents:[];
  if(r.available===false){el.innerHTML=head(uiText("Connect assistants","Connecter mes IA"),"")+NA(uiText("Assistant integrations","Intégrations IA"),uiText("Profiles are unavailable.","Les profils ne sont pas disponibles."));return}
@@ -286,6 +308,7 @@ V.agents=async el=>{
  el.innerHTML=head(uiText("Connect assistants","Connecter mes IA"),uiText("Shared memory for your assistants.","Une mémoire commune, des assistants indépendants."),'<button class="btn" type="button" data-retry>'+ic("refresh",16)+`${uiText("Refresh","Actualiser")}</button>`)+
  `<section class="connect-intro"><h2>${uiText("Your assistants, your memory.","Vos assistants, votre mémoire.")}</h2><p>${uiText("Choose an assistant, copy its settings and authorize its access. Read access and draft submission are separate permissions.","Choisissez un assistant, copiez ses paramètres puis autorisez son accès. La lecture et le dépôt restent des permissions distinctes.")}</p><p class="xs muted">${uiText("An active OAuth grant records a valid authorization. Connection and last-use data are unavailable.","Un accord OAuth actif est une autorisation valide enregistrée par NOMADE, pas une preuve de connexion en temps réel. La dernière utilisation n’est pas disponible.")}</p></section>`+
  '<div class="connect-grid">'+AI_PROVIDERS.map(p=>connectProvider(p,agents,r.revocation_available===true,r.mcp_url)).join("")+'</div>'+
+ chatgptSetup(agents,r.mcp_url)+
  (other.length?`<section class="card connect-help"><h2>${uiText("Other configured profiles","Autres profils configurés")}</h2>`+other.map(a=>connectProfile(a,r.revocation_available===true)).join("")+'</section>':"")+
  `<section class="card connect-help"><h2>${uiText("Use shared memory","Utiliser la mémoire commune")}</h2><p class="muted sm">${uiText("Copy these instructions to your assistant’s preferences or project.","Copiez ces instructions dans les préférences ou le projet de votre assistant.")}</p>`+connectField(uiText("Memory instructions","Instructions de mémoire"),MEMORY_INSTRUCTIONS)+'</section>'+
  `<section class="card connect-help"><h2>${uiText("Manage authorizations","Gérer les autorisations")}</h2><p class="muted sm">`+(r.revocation_available===true?uiText("Revoking access invalidates this client’s grants and associated tokens. You can restore access by granting consent again.","La révocation invalide les accords existants et les jetons associés du client choisi. Elle ne désactive pas son profil : un nouveau consentement pourra rétablir l’accès."):uiText("Revocation from the console is unavailable. Use the server owner tool described in the NOMADE guide.","La révocation depuis la console est indisponible. Utilisez l’outil propriétaire sur le serveur selon le guide NOMADE."))+'</p></section>';
@@ -299,6 +322,13 @@ V.agents=async el=>{
   finally{if(location.hash==="#/agents")render();}
  });
  $$("[data-copy]",el).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast(uiText("Copied","Copié"));}catch{toast(uiText("Could not copy. Select the text manually.","Copie impossible. Sélectionnez le texte manuellement."),true);}});
+ $("[data-chatgpt-config]",el)?.addEventListener("click",event=>{
+  const config=JSON.stringify(JSON.parse(event.currentTarget.dataset.chatgptConfig),null,2);
+  const url=URL.createObjectURL(new Blob([config+"\n"],{type:"application/json"}));
+  const link=document.createElement("a");
+  link.href=url;link.download="nomade-chatgpt.json";document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ });
 };
 
 V.activity=async el=>{

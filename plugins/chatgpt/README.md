@@ -2,7 +2,11 @@
 
 ChatGPT adds a custom MCP server as a **plugin** from its web interface, so there is no file to install: this kit gives the exact values and the memory behaviour.
 
-This public template uses a placeholder hostname and the standard read-only client from NOMADE Community. A stock installation uses this client for reading. Report submission is available when the instance exposes a proposal client and the owner authorizes it. The live private plugin configuration is stored separately.
+The public template leaves the server URL empty. In your private NOMADE dashboard, open **Connect assistants → Prepare my ChatGPT plugin** to copy the settings from your own installation or download them as JSON for reference. Then add a custom MCP server from the ChatGPT Plugins page. That page handles plugin creation and the OAuth consent flow.
+
+Le modèle public ne contient aucune adresse d’instance. Dans votre console NOMADE, ouvrez **Connecter mes IA → Préparer mon plugin ChatGPT**. Copiez les paramètres affichés ou téléchargez le JSON comme aide à la configuration. La création et l’autorisation du plugin se font ensuite dans ChatGPT.
+
+A stock Community installation uses the standard read-only client. Report submission requires an enabled proposal profile and owner authorization. On instances with a combined read and proposal profile, the dashboard prepares that profile for a single plugin.
 
 ## Français
 

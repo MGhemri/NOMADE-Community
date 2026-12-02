@@ -1,7 +1,7 @@
 {
   "name": "Nomade ChatGPT",
   "description": "Consultez les projets et notes approuvés de votre mémoire NOMADE et déposez des rapports selon les autorisations de votre instance.",
-  "serverUrl": "https://YOUR-HOST/vault/mcp",
+  "serverUrl": null,
   "authentication": "OAuth",
   "oauth": {"clientId": "nomade-home-chatgpt", "clientSecret": null, "scope": "mcp:read", "pkce": true},
   "callback": "Exact URL shown by ChatGPT when you create the connector; give it to NOMADE with --chatgpt-callback"

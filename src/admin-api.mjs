@@ -33,7 +33,7 @@ export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,
  const agentRows=clients.map(c=>{
   const known=identityLabel(c.agentId),label=known?.label??clip(c.agentId,64),role=known?.role??'Client pré-enregistré';
   const url=c.redirectUri?(()=>{try{const u=new URL(c.redirectUri);return u.host;}catch{return null;}})():null;
-  const isPropose=Array.isArray(c.scopes)&&c.scopes.includes('mcp:propose');
+  const isPropose=Array.isArray(c.scopes)&&c.scopes.includes('mcp:propose')&&!c.scopes.includes('mcp:read');
   const mcpUrl=publicOrigin?`${publicOrigin}${isPropose?'/vault/propose/mcp':'/vault/mcp'}`:null;
   return Object.freeze({client_id:clip(c.clientId,64),agent_id:clip(c.agentId,64),label,role,scopes:Object.freeze([...(c.scopes??[])].map(s=>Object.freeze({scope:s,label:SCOPE_LABELS[s]??'Permission inconnue'}))),callback_host:url,mcp_url:mcpUrl,configured:true});
  });
