@@ -4,7 +4,7 @@
 
 Depuis la console propriétaire, ouvrez **Connecter mes IA**. Les trois assistants sont présentés même si leurs clients OAuth ne sont pas configurés.
 
-- Copiez les paramètres fournis par votre installation : URL MCP, identifiant de client, URL de retour OAuth.
+- Copiez les paramètres fournis par votre installation : URL MCP, identifiant de client, domaine de retour OAuth.
 - Suivez le guide de connexion de votre assistant puis autorisez la lecture ou le dépôt séparément.
 - Copiez les instructions de mémoire dans votre assistant pour commencer chaque conversation par la carte des projets et reprendre uniquement le projet utile.
 - Actualisez la page pour lire le nombre d'accords OAuth non expirés et non révoqués. Un accord valide ne garantit pas que l'assistant est connecté à cet instant. En cas d'erreur de lecture, l'état est inconnu.
@@ -16,7 +16,7 @@ Les intégrations non configurées nécessitent une intervention sur le serveur.
 
 Open **Connecter mes IA** (Connect my AI assistants) in the owner console. All three assistants are shown even if their OAuth clients are not configured.
 
-- Copy your installation's MCP URL, client ID and OAuth callback URL.
+- Copy your installation's MCP URL, client ID and OAuth callback host.
 - Follow your assistant's connection guide and authorize reading or submitting separately.
 - Copy the memory instructions into your assistant so each conversation starts with the project map and retrieves only the relevant project.
 - Refresh the page to read the number of unexpired, non-revoked OAuth grants. A valid grant does not prove that an assistant is currently connected. A read error is displayed as unknown.
