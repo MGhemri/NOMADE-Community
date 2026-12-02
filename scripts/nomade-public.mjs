@@ -4,14 +4,21 @@
 //   https://<host>:8443    serves the owner console (passkey + TOTP)
 // and nothing needs to be installed on the device that opens NOMADE.
 //   nomade-public.mjs on|off|status [--config /etc/nomade/config.json] [--yes] [--no-verify]
-// Exit codes: 0 done, 1 failed, 2 declined. Reads only the host name and console port from the
-// configuration; never prints or stores a secret. Reversible with `off`.
+//
+// Opening is a TRANSACTION: the previous Tailscale serve/funnel state is recorded first; if any
+// step fails (or the public address answers wrongly), the previous state is restored and the
+// restoration is verified. NOMADE never says "stays private" unless that was verified.
+// Exit codes: 0 public and verified from the Internet; 4 published, verification pending
+// (DNS propagation); 2 declined; 1 failed, nothing public (verified); 3 failed and a public
+// exposure may remain: run `off` and check `tailscale funnel status`.
+// Reads only the host name and the console port from the configuration; never prints a secret.
 import {execFile} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
-import {request} from 'node:https';
 import {createInterface} from 'node:readline/promises';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
+import {probeHttpsConsole} from './nomade-open.mjs';
+import {checkPublicAccess, describe} from './nomade-public-check.mjs';
 
 export const FUNNEL_PORTS = [443, 8443, 10000];
 const MCP_PORT = 18445;
@@ -33,13 +40,26 @@ export const run = (command, args, timeoutMs = 60000) => new Promise(resolve => 
   });
 });
 
-const forward = (port, backend) => ['funnel', '--bg', '--tcp', String(port), `tcp://127.0.0.1:${backend}`];
+const mappings = ({adminPort}) => [[443, MCP_PORT], [adminPort, adminPort]];
+const funnelArgs = (port, backend) => ['funnel', '--bg', '--tcp', String(port), `tcp://127.0.0.1:${backend}`];
+const funnelOffArgs = (port, backend) => ['funnel', `--tcp=${port}`, `tcp://127.0.0.1:${backend}`, 'off'];
+const serveArgs = (port, forwardTo) => ['serve', '--bg', `--tcp=${port}`, `tcp://${forwardTo}`];
+
+// Current serve/funnel state, or null when it cannot be read (then nothing may be assumed).
+export async function readNetwork(exec, host) {
+  const result = await exec('tailscale', ['serve', 'status', '--json']);
+  if (result.code !== 0) return null;
+  try {
+    const raw = JSON.parse(result.out.trim() || '{}');
+    return {raw, forward: port => raw.TCP?.[port]?.TCPForward ?? null, funnel: port => raw.AllowFunnel?.[`${host}:${port}`] === true, anyFunnel: Object.values(raw.AllowFunnel ?? {}).some(Boolean)};
+  } catch { return null; }
+}
 
 async function funnelOn(port, backend, {run: exec, log, sleep, funnelWaitMs}) {
   const deadline = Date.now() + funnelWaitMs;
   let shown = false;
   for (;;) {
-    const result = await exec('tailscale', forward(port, backend));
+    const result = await exec('tailscale', funnelArgs(port, backend));
     if (result.code === 0) return {ok: true};
     const link = result.out.match(FUNNEL_LINK)?.[0];
     if (!link) return {ok: false, code: 'TAILSCALE_FAILED', message: `tailscale funnel failed: ${result.out.trim().slice(0, 200)}`};
@@ -53,57 +73,111 @@ async function funnelOn(port, backend, {run: exec, log, sleep, funnelWaitMs}) {
   }
 }
 
-export async function probeHttps({host, port, path}) {
-  return new Promise(resolve => {
-    const req = request({hostname: host, port, path, method: 'GET', rejectUnauthorized: true, servername: host, timeout: 8000, headers: {Connection: 'close'}},
-      res => { res.resume(); resolve({ok: res.statusCode < 500, status: res.statusCode}); });
-    req.once('timeout', () => { req.destroy(); resolve({ok: false}); });
-    req.once('error', () => resolve({ok: false}));
-    req.end();
-  });
+// Restore the recorded state for the ports this run touched, then VERIFY it.
+// Result: restored (state equals the record), exposed (a public mapping exists that did not before;
+// null when the state cannot be read), privateOk (the private console still answers).
+export async function rollback(target, before, touched, {run: exec, probeLocal, log}) {
+  const {host, adminPort} = target;
+  const backends = new Map(mappings(target));
+  const apply = async () => {
+    for (const port of [...touched].reverse()) {
+      if (!before.funnel(port)) await exec('tailscale', funnelOffArgs(port, backends.get(port)));
+      const previous = before.forward(port);
+      if (previous) await exec('tailscale', before.funnel(port) ? funnelArgs(port, Number(previous.split(':').pop())) : serveArgs(port, previous));
+    }
+  };
+  await apply();
+  let now = await readNetwork(exec, host);
+  // Some Tailscale builds leave only the AllowFunnel flag behind. If nothing public existed before,
+  // a full reset cannot destroy anything the owner had, and the private mapping is then rebuilt.
+  if (now && touched.some(port => now.funnel(port) && !before.funnel(port)) && !before.anyFunnel) {
+    await exec('tailscale', ['funnel', 'reset']);
+    await apply();
+    now = await readNetwork(exec, host);
+  }
+  const exposed = now === null ? null : touched.some(port => now.funnel(port) && !before.funnel(port));
+  const restored = now !== null && touched.every(port => (now.forward(port) ?? null) === (before.forward(port) ?? null) && now.funnel(port) === before.funnel(port));
+  const privateOk = before.forward(adminPort) ? Boolean(restored && await probeLocal()) : exposed === false;
+  const result = {restored, exposed, privateOk};
+  if (exposed === false && restored && privateOk) log(t('Retour arrière vérifié : aucune exposition publique, la console reste privée sur votre réseau Tailscale.', 'Rollback verified: nothing is public, the console stays private on your Tailscale network.'));
+  else log(t('ATTENTION : le retour arrière n\'a pas pu être vérifié. NOMADE peut rester exposé publiquement. Vérifiez "tailscale funnel status" puis lancez : node scripts/nomade-public.mjs off', 'WARNING: the rollback could not be verified. NOMADE may remain publicly exposed. Check "tailscale funnel status", then run: node scripts/nomade-public.mjs off'));
+  return result;
 }
 
-export async function enablePublic({host, adminPort}, {run: exec = run, confirm, probe = probeHttps, log = console.log, sleep = ms => new Promise(r => setTimeout(r, ms)), funnelWaitMs = 300000, verifyMs = 180000} = {}) {
+const failure = (code, message, rolled = null) => ({ok: false, code, message, rollback: rolled,
+  exposure: rolled === null ? 'none' : (rolled.exposed === false && rolled.restored && rolled.privateOk) ? 'none' : 'possible'});
+
+export async function enablePublic(target, {run: exec = run, confirm, check, probeLocal, log = console.log, sleep = ms => new Promise(r => setTimeout(r, ms)), funnelWaitMs = 300000, verifyMs = 180000} = {}) {
+  const {host, adminPort} = target;
+  check ??= () => checkPublicAccess({host, adminPort});
+  probeLocal ??= () => probeHttpsConsole({host, connectHost: '127.0.0.1', port: adminPort});
   log(t(`\nRendre NOMADE accessible depuis Internet ?\n  https://${host}          connexion de Claude, ChatGPT, Antigravity (MCP) ; ouvre le tableau de bord\n  https://${host}:${adminPort}/admin   tableau de bord, protégé par votre passkey et votre code TOTP\n  Aucune application Tailscale n'est nécessaire pour l'ouvrir. Le nom HTTPS devient public (journaux de transparence des certificats).\n  Réversible à tout moment : node scripts/nomade-public.mjs off\n`,
     `\nMake NOMADE reachable from the Internet?\n  https://${host}          Claude, ChatGPT and Antigravity connections (MCP); opens the dashboard\n  https://${host}:${adminPort}/admin   dashboard, protected by your passkey and your TOTP code\n  No Tailscale app is needed to open it. The HTTPS name becomes public (certificate transparency logs).\n  Reversible at any time: node scripts/nomade-public.mjs off\n`));
-  if (!await confirm()) return {ok: false, code: 'DECLINED', message: 'Not enabled.'};
-  const options = {run: exec, log, sleep, funnelWaitMs};
-  for (const [port, backend] of [[443, MCP_PORT], [adminPort, adminPort]]) {
-    const result = await funnelOn(port, backend, options);
-    if (!result.ok) return result;
+  if (!await confirm()) return {ok: false, code: 'DECLINED', message: 'Not enabled.', exposure: 'none'};
+
+  // 1. Record the current state. Without it, nothing is changed.
+  const before = await readNetwork(exec, host);
+  if (before === null) return failure('SNAPSHOT_FAILED', 'Cannot read the current Tailscale state; nothing was changed.');
+  for (const [port, backend] of mappings(target)) {
+    const existing = before.forward(port);
+    if (existing && existing !== `127.0.0.1:${backend}`) return failure('EXISTING_CONFIG', `Port ${port} already forwards to ${existing}; nothing was changed. Use the manual guide.`);
   }
-  log(t('Publication demandée. Vérification depuis Internet...', 'Publication requested. Checking from the Internet...'));
+
+  // 2. Apply, port by port. A port counts as touched before its command runs: a failing command may still have changed it.
+  const touched = [];
+  const options = {run: exec, log, sleep, funnelWaitMs};
+  for (const [port, backend] of mappings(target)) {
+    touched.push(port);
+    const result = await funnelOn(port, backend, options);
+    if (!result.ok) {
+      log(t('Échec de la publication : retour à l\'état précédent...', 'Publication failed: returning to the previous state...'));
+      return {...failure(result.code, result.message, await rollback(target, before, touched, {run: exec, probeLocal, log}))};
+    }
+  }
+
+  // 3. Verify from outside the tailnet. Wrong answers undo everything; "not reachable yet" does not.
+  if (verifyMs <= 0) {
+    log(t(`\nPublication demandée, non vérifiée (--no-verify). Vérifiez : node scripts/nomade-public-check.mjs ${host}\n`, `\nPublication requested, not verified (--no-verify). Check: node scripts/nomade-public-check.mjs ${host}\n`));
+    return {ok: true, state: 'requested', verified: false};
+  }
+  log(t('Publication demandée. Vérification depuis Internet (DNS public, sans Tailscale)...', 'Publication requested. Checking from the Internet (public DNS, no Tailscale)...'));
   const deadline = Date.now() + verifyMs;
-  let verified = false;
+  let last;
   for (;;) {
-    const [mcp, consoleCheck] = await Promise.all([probe({host, port: 443, path: '/'}), probe({host, port: adminPort, path: '/admin'})]);
-    if (mcp.ok && consoleCheck.ok) { verified = true; break; }
-    if (Date.now() >= deadline) break;
+    last = await check();
+    if (last.state === 'public' || Date.now() >= deadline) break;
     await sleep(5000);
   }
-  if (verified) log(t(`\n[OK] NOMADE est public : ouvrez https://${host}\n`, `\n[OK] NOMADE is public: open https://${host}\n`));
-  else log(t(`\nLa publication est faite mais l'adresse ne répond pas encore. Le DNS public de Tailscale peut mettre jusqu'à 10 minutes après la première activation : réessayez https://${host} dans un moment.\n`, `\nPublication is done but the address does not answer yet. Tailscale's public DNS can take up to 10 minutes after the first activation: try https://${host} again shortly.\n`));
-  return {ok: true, verified};
+  if (last.state === 'public') {
+    log(t(`\n[OK] Accès public vérifié depuis Internet : tous les points répondent comme attendu.\n     Ouvrez https://${host}\n`, `\n[OK] Public access verified from the Internet: every endpoint answers as expected.\n     Open https://${host}\n`));
+    return {ok: true, state: 'public', verified: true, checks: last.checks};
+  }
+  if (last.state === 'propagating') {
+    log(t(`\nPublication faite, mais l'adresse ne répond pas encore depuis Internet (propagation DNS en cours, jusqu'à 10 minutes après la première activation).\nNOMADE est exposé publiquement dès qu'elle répond. Vérifiez plus tard : node scripts/nomade-public-check.mjs ${host}\n`, `\nPublication done, but the address does not answer from the Internet yet (DNS propagation in progress, up to 10 minutes after the first activation).\nNOMADE is publicly exposed as soon as it answers. Check later: node scripts/nomade-public-check.mjs ${host}\n`));
+    return {ok: true, state: 'propagating', verified: false, checks: last.checks};
+  }
+  log(describe(last));
+  log(t('L\'adresse publique répond mais pas comme NOMADE : retour à l\'état précédent...', 'The public address answers, but not as NOMADE: returning to the previous state...'));
+  return {...failure('VERIFY_FAILED', 'The public address answers, but not as NOMADE.', await rollback(target, before, touched, {run: exec, probeLocal, log})), checks: last.checks};
 }
 
-export async function disablePublic({host, adminPort}, {run: exec = run, log = console.log} = {}) {
-  let failed = false;
-  for (const [port, backend] of [[443, MCP_PORT], [adminPort, adminPort]]) {
-    const result = await exec('tailscale', ['funnel', `--tcp=${port}`, `tcp://127.0.0.1:${backend}`, 'off']);
-    if (result.code !== 0) failed = true;
-  }
-  const restore = await exec('tailscale', ['serve', '--bg', `--tcp=${adminPort}`, `tcp://127.0.0.1:${adminPort}`]);
-  if (restore.code !== 0) failed = true;
-  log(failed ? t('Fermeture incomplète : vérifiez "tailscale funnel status".', 'Closing incomplete: check "tailscale funnel status".')
-    : t(`NOMADE n'est plus public. La console reste disponible sur votre réseau Tailscale : https://${host}:${adminPort}/admin`, `NOMADE is no longer public. The console stays available on your Tailscale network: https://${host}:${adminPort}/admin`));
-  return {ok: !failed};
+export async function disablePublic(target, {run: exec = run, probeLocal, log = console.log} = {}) {
+  const {host, adminPort} = target;
+  probeLocal ??= () => probeHttpsConsole({host, connectHost: '127.0.0.1', port: adminPort});
+  const before = await readNetwork(exec, host);
+  const ports = mappings(target).map(([port]) => port);
+  const touchedBefore = {funnel: () => false, forward: port => (port === adminPort ? `127.0.0.1:${adminPort}` : null), anyFunnel: before?.anyFunnel ?? true};
+  const result = await rollback(target, touchedBefore, ports, {run: exec, probeLocal, log: () => {}});
+  const closed = result.exposed === false && result.restored && result.privateOk;
+  log(closed ? t(`NOMADE n'est plus public (vérifié). La console reste disponible sur votre réseau Tailscale : https://${host}:${adminPort}/admin`, `NOMADE is no longer public (verified). The console stays available on your Tailscale network: https://${host}:${adminPort}/admin`)
+    : t('ATTENTION : la fermeture n\'a pas pu être vérifiée. Vérifiez "tailscale funnel status".', 'WARNING: closing could not be verified. Check "tailscale funnel status".'));
+  return {ok: closed, ...result};
 }
 
 export async function publicStatus({host, adminPort}, {run: exec = run} = {}) {
-  const result = await exec('tailscale', ['funnel', 'status', '--json']);
-  let status = {};
-  try { status = JSON.parse(result.out); } catch { /* not configured */ }
-  const open = port => Boolean(status.TCP?.[port]) && status.AllowFunnel?.[`${host}:${port}`] === true;
+  const now = await readNetwork(exec, host);
+  if (now === null) return {mcp: null, console: null};
+  const open = port => Boolean(now.forward(port)) && now.funnel(port);
   return {mcp: open(443), console: open(adminPort)};
 }
 
@@ -115,23 +189,29 @@ async function askConsent() {
   } finally { rl.close(); }
 }
 
+export const exitCodeFor = result => {
+  if (result.ok) return result.state === 'public' || result.state === undefined ? 0 : 4;
+  if (result.code === 'DECLINED') return 2;
+  return result.exposure === 'possible' ? 3 : 1;
+};
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const {values, positionals} = parseArgs({allowPositionals: true, options: {config: {type: 'string', default: '/etc/nomade/config.json'}, yes: {type: 'boolean'}, 'no-verify': {type: 'boolean'}}});
     const action = positionals[0];
     if (!['on', 'off', 'status'].includes(action)) throw Error('Usage: nomade-public.mjs on|off|status [--config /etc/nomade/config.json] [--yes] [--no-verify]');
     const target = await readTarget(values.config);
-    let result;
     if (action === 'on') {
-      result = await enablePublic(target, {confirm: values.yes ? async () => true : askConsent, verifyMs: values['no-verify'] ? 0 : 180000});
+      const result = await enablePublic(target, {confirm: values.yes ? async () => true : askConsent, verifyMs: values['no-verify'] ? 0 : 180000});
       if (!result.ok) console.error(result.message);
-      process.exitCode = result.ok ? 0 : result.code === 'DECLINED' ? 2 : 1;
+      process.exitCode = exitCodeFor(result);
     } else if (action === 'off') {
-      result = await disablePublic(target);
-      process.exitCode = result.ok ? 0 : 1;
+      const result = await disablePublic(target);
+      process.exitCode = result.ok ? 0 : 3;
     } else {
       const status = await publicStatus(target);
-      console.log(`https://${target.host}  : ${status.mcp ? 'public' : 'private'}\nhttps://${target.host}:${target.adminPort}/admin : ${status.console ? 'public' : 'private'}`);
+      const word = value => (value === null ? 'unknown' : value ? 'public' : 'private');
+      console.log(`https://${target.host}  : ${word(status.mcp)}\nhttps://${target.host}:${target.adminPort}/admin : ${word(status.console)}`);
     }
   } catch (error) {
     console.error(error.message);

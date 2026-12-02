@@ -277,18 +277,24 @@ tailscale serve --bg --tcp=8443 tcp://127.0.0.1:8443
 tailscale serve status
 node scripts/nomade-check.mjs
 public_ok=0
+public_verified=0
 if [[ $public_console == 1 ]]; then
   stage=public-access
   step 'Public access through Tailscale Funnel (optional)'
   public_rc=0
   node scripts/nomade-public.mjs on --config /etc/nomade/config.json || public_rc=$?
-  if [[ $public_rc == 0 ]]; then
-    public_ok=1
-  elif [[ $public_rc == 2 ]]; then
-    printf 'Public access declined. NOMADE stays private on your Tailscale network. To enable it later: sudo node /opt/nomade/current/scripts/nomade-public.mjs on\n'
-  else
-    printf 'Public access could not be enabled; NOMADE stays private on your Tailscale network. Retry later with: sudo node /opt/nomade/current/scripts/nomade-public.mjs on\n'
-  fi
+  case "$public_rc" in
+    0) public_ok=1; public_verified=1;;
+    4)
+      public_ok=1
+      printf 'Public access is ON but not yet verified from the Internet (DNS propagation can take up to 10 minutes).\n'
+      printf 'NOMADE is exposed as soon as it answers. Check later with: node /opt/nomade/current/scripts/nomade-public-check.mjs %s\n' "$host";;
+    2) printf 'Public access declined; nothing was changed. NOMADE stays private on your Tailscale network. To enable it later: sudo node /opt/nomade/current/scripts/nomade-public.mjs on\n';;
+    1) printf 'Public access could not be enabled. The previous network state was restored and verified: NOMADE stays private on your Tailscale network. Retry later with: sudo node /opt/nomade/current/scripts/nomade-public.mjs on\n';;
+    *)
+      printf '\nWARNING: public access failed AND the previous network state could not be verified. NOMADE may still be reachable from the Internet.\n' >&2
+      printf 'Run: sudo node /opt/nomade/current/scripts/nomade-public.mjs off   then check: tailscale funnel status\n' >&2;;
+  esac
 fi
 step 'Owner onboarding (private link, never share it)'
 printf 'The NOMADE server is installed and verified locally.\n'
@@ -301,7 +307,11 @@ if [[ $client_handoff == 1 ]]; then
 else
   printf '\nOpen NOMADE from your own computer or phone, not from the SSH server.\n'
   if [[ $public_ok == 1 ]]; then
-    printf 'No VPN and no Tailscale app are needed. Test this address in any browser (no secret token):\n\n  https://%s\n\n' "$host"
+    if [[ $public_verified == 1 ]]; then
+      printf 'Verified from the Internet. No VPN and no Tailscale app are needed. Open this address in any browser (no secret token):\n\n  https://%s\n\n' "$host"
+    else
+      printf 'Public access is on but not verified yet. Try this address in any browser in a few minutes (no secret token):\n\n  https://%s\n\n' "$host"
+    fi
     if [[ $rpi_connect == 1 ]]; then
       printf 'Keep the Connect terminal tab open. Do not paste shell commands into the browser address bar.\n'
     fi
@@ -337,6 +347,7 @@ else
           printf '\nTroubleshooting public access (do not reinstall):\n'
           printf '1. The first activation of Funnel can take up to 10 minutes to reach public DNS. Wait, then retry https://%s\n' "$host"
           printf '2. Check the state: sudo node /opt/nomade/current/scripts/nomade-public.mjs status\n'
+          printf '   and the public answers, from any machine: node /opt/nomade/current/scripts/nomade-public-check.mjs %s\n' "$host"
           printf '3. Make sure the browser device is not behind a filter that blocks .ts.net names.\n'
         else
           printf '\nTroubleshooting private access (do not reinstall):\n'

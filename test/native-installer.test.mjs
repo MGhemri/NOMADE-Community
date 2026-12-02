@@ -98,12 +98,18 @@ test('installer accepts combined options and keeps the private mode explicit',()
  assert.match(bad.stderr,/Usage: sudo bash install.sh \[--client-handoff\] \[--rpi-connect\] \[--private\]/);
 });
 
-test('public access is optional, never fatal, and enabled for the Claude and Antigravity readers',()=>{
+test('public access is optional, never fatal, and never claims "private" when an exposure may remain',()=>{
  const text=readFileSync(installer,'utf8');
  assert.match(text,/nomade-init\.mjs --config-dir \/etc\/nomade --origin "https:\/\/\$host" --claude --antigravity/);
  const stage=text.split("step 'Public access through Tailscale Funnel (optional)'")[1].split("step 'Owner onboarding")[0];
  assert.match(stage,/node scripts\/nomade-public\.mjs on --config \/etc\/nomade\/config\.json \|\| public_rc=\$\?/);
- assert.match(stage,/public_rc == 2/);
+ // Only the exit codes that mean "nothing public, verified" may say NOMADE stays private.
+ const arms=Object.fromEntries([...stage.matchAll(/^\s+(0|4|2|1|\*)\)([\s\S]*?);;/gm)].map(m=>[m[1],m[2]]));
+ assert.deepEqual(Object.keys(arms).sort(),['*','0','1','2','4']);
+ for(const code of ['2','1']) assert.match(arms[code],/stays private/,code);
+ for(const code of ['0','4','*']) assert.doesNotMatch(arms[code],/stays private/,code);
+ assert.match(arms['*'],/may still be reachable from the Internet/);
+ assert.match(arms['4'],/not yet verified/);
 });
 
 test('public browser troubleshooting does not tell the owner to install Tailscale',()=>{
