@@ -34,9 +34,11 @@ export async function checkInstance(input, {fetchImpl = fetch, timeoutMs = 8000,
   try {
     const metadata = await get('/.well-known/oauth-protected-resource/vault/mcp');
     const body = metadata.ok && /json/i.test(metadata.headers.get('content-type') ?? '') ? await metadata.json().catch(() => null) : null;
-    if (!body || typeof body.resource !== 'string' || !body.resource.endsWith('/vault/mcp')) {
+    if (!body || body.resource !== target.mcpUrl) {
       return fail('NOT_NOMADE', 'This address does not look like a NOMADE instance (no OAuth discovery for /vault/mcp).');
     }
+    const mcp = await fetchImpl(target.mcpUrl, {method:'POST', headers:{'content-type':'application/json', accept:'application/json, text/event-stream'}, body:'{}', signal:AbortSignal.timeout(timeoutMs), redirect:'error'});
+    if (mcp.status !== 401 || !/^Bearer\b/i.test(mcp.headers.get('www-authenticate') ?? '')) return fail('NOT_NOMADE', 'The MCP endpoint did not issue the expected OAuth challenge.');
     return {ok: true, connector: {name: 'NOMADE', url: target.mcpUrl, clientId: CLIENTS[client].clientId, redirectUri: CLIENTS[client].redirectUri, scope: 'mcp:read'}};
   } catch (error) {
     if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return fail('TIMEOUT', `No answer within ${timeoutMs / 1000} seconds.`);
