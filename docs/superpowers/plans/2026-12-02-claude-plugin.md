@@ -4,7 +4,7 @@
 
 **Goal:** Ship a universal Claude plugin (guided setup + memory behaviour) so a fresh NOMADE owner connects Claude once and gets the same memory in every Claude app.
 
-**Architecture:** An account-level connector (claude.ai Settings, Connectors) carries the OAuth link. A Claude Code / Cowork plugin in `plugins/nomade/` carries two skills, three commands and a dependency-free Node helper that validates an instance address and prints the exact connector values. A bilingual guide and a copy-paste instruction block cover users without plugins.
+**Architecture:** An account-level connector (claude.ai Settings, Connectors) carries the OAuth link. A Claude Code / Cowork plugin in `plugins/nomade-home/` carries two skills, three commands and a dependency-free Node helper that validates an instance address and prints the exact connector values. A bilingual guide and a copy-paste instruction block cover users without plugins.
 
 **Tech Stack:** Node 22/24 (ESM `.mjs`, `node:test`, no new dependencies), Markdown skills, JSON manifests.
 
@@ -34,13 +34,13 @@
 ### Task 1: Plugin manifest, marketplace and structure test
 
 **Files:**
-- Create: `plugins/nomade/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`
+- Create: `plugins/nomade-home/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`
 - Test: `test/claude-plugin.test.mjs`
 
 **Interfaces:**
-- Produces: plugin root `plugins/nomade`, plugin name `nomade`, marketplace name `nomade`; later tasks add `skills/`, `commands/`, `scripts/` under it.
+- Produces: plugin root `plugins/nomade-home`, plugin name `nomade`, marketplace name `nomade`; later tasks add `skills/`, `commands/`, `scripts/` under it.
 
-- [ ] **Step 1:** Write `test/claude-plugin.test.mjs` with tests: `plugin manifest is valid` (name `nomade`, version `1.0.0-rc.1`, license `Apache-2.0`, non-empty description), `marketplace lists the plugin` (one entry, `source` `./plugins/nomade`, resolves to an existing directory), `plugin contains no secret-looking strings` (scan all files under `plugins/nomade` for `/(secret|token)\s*[:=]\s*\S{12,}/i`, expect none).
+- [ ] **Step 1:** Write `test/claude-plugin.test.mjs` with tests: `plugin manifest is valid` (name `nomade`, version `1.0.0-rc.1`, license `Apache-2.0`, non-empty description), `marketplace lists the plugin` (one entry, `source` `./plugins/nomade-home`, resolves to an existing directory), `plugin contains no secret-looking strings` (scan all files under `plugins/nomade-home` for `/(secret|token)\s*[:=]\s*\S{12,}/i`, expect none).
 - [ ] **Step 2:** Run `node --test test/claude-plugin.test.mjs`; expect FAIL (files missing).
 - [ ] **Step 3:** Create the two JSON files to satisfy the test.
 - [ ] **Step 4:** Re-run; expect PASS.
@@ -49,7 +49,7 @@
 ### Task 2: Memory behaviour skill and copy-paste instructions
 
 **Files:**
-- Create: `plugins/nomade/skills/nomade-memory/SKILL.md`, `plugins/nomade/INSTRUCTIONS.md`
+- Create: `plugins/nomade-home/skills/nomade-memory/SKILL.md`, `plugins/nomade-home/INSTRUCTIONS.md`
 - Test: `test/claude-plugin.test.mjs` (extend)
 
 **Interfaces:**
@@ -65,7 +65,7 @@
 ### Task 3: Instance checker helper
 
 **Files:**
-- Create: `plugins/nomade/scripts/check-instance.mjs`
+- Create: `plugins/nomade-home/scripts/check-instance.mjs`
 - Test: `test/claude-plugin-check.test.mjs`
 
 **Interfaces:**
@@ -80,16 +80,16 @@
 ### Task 4: Connect skill and commands
 
 **Files:**
-- Create: `plugins/nomade/skills/nomade-connect/SKILL.md`, `plugins/nomade/commands/connect.md`, `commands/status.md`, `commands/resume.md`
+- Create: `plugins/nomade-home/skills/nomade-connect/SKILL.md`, `plugins/nomade-home/commands/connect.md`, `commands/status.md`, `commands/resume.md`
 - Test: `test/claude-plugin.test.mjs` (extend)
 
 **Interfaces:**
 - Consumes: `check-instance.mjs` CLI from Task 3 (invoked as `node "${CLAUDE_PLUGIN_ROOT}/scripts/check-instance.mjs" <address>`).
-- Produces: commands `/nomade:connect`, `/nomade:status`, `/nomade:resume <project>`.
+- Produces: commands `/nomade-home:connect`, `/nomade-home:status`, `/nomade-home:resume <project>`.
 
 - [ ] **Step 1:** Add tests: every command has front matter with `description`; `connect.md` references `check-instance.mjs` and `nomade-connect`; `resume.md` has `argument-hint` and references `project_resume`; the connect skill mentions `nomade-home-claude`, `claude.ai`, the V1.1 limitation, and states that no secret is asked for.
 - [ ] **Step 2:** Run; expect FAIL.
-- [ ] **Step 3:** Write the skill: ask the address, run the checker, show the four values to enter in Settings, Connectors, add custom connector (advanced: OAuth client ID), walk through consent separating read and deposit, then verify with `/nomade:status`. Include an "Expert" short block. Explain that CLI-only `claude mcp add` cannot sign in before V1.1 and that one account connector serves web, desktop, mobile, Cowork and Claude Code. `status` calls the project map tool and reports reachable, authorised or needs consent; `resume` calls `project_resume` for the named project.
+- [ ] **Step 3:** Write the skill: ask the address, run the checker, show the four values to enter in Settings, Connectors, add custom connector (advanced: OAuth client ID), walk through consent separating read and deposit, then verify with `/nomade-home:status`. Include an "Expert" short block. Explain that CLI-only `claude mcp add` cannot sign in before V1.1 and that one account connector serves web, desktop, mobile, Cowork and Claude Code. `status` calls the project map tool and reports reachable, authorised or needs consent; `resume` calls `project_resume` for the named project.
 - [ ] **Step 4:** Run; expect PASS.
 - [ ] **Step 5:** Commit `feat: add NOMADE connect skill and commands`.
 

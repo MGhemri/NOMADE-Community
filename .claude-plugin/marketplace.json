@@ -3,9 +3,9 @@
   "owner": {"name": "NOMADE Project"},
   "plugins": [
     {
-      "name": "nomade",
-      "source": "./plugins/nomade",
-      "description": "Connect Claude to your NOMADE shared memory. / Connectez Claude à votre mémoire commune NOMADE."
+      "name": "nomade-home",
+      "source": "./plugins/nomade-home",
+      "description": "NOMADE Home: connect Claude to your NOMADE shared memory. / Connectez Claude à votre mémoire commune NOMADE."
     }
   ]
 }

@@ -3,7 +3,7 @@ name: nomade-connect
 description: Use when the user wants to connect Claude to their NOMADE instance, or when the NOMADE connector is missing or unauthorised. Guided, secret-free setup. Connecter Claude à NOMADE.
 ---
 
-# Connect Claude to NOMADE / Connecter Claude à NOMADE
+# NOMADE Home — connect Claude to NOMADE / Connecter Claude à NOMADE
 
 One connector on the **Claude account** serves Claude on the web, desktop, mobile, Cowork and Claude Code signed in with that account: one connection, one shared memory.
 
@@ -16,7 +16,7 @@ One connector on the **Claude account** serves Claude on the web, desktop, mobil
    - URL: `<origin>/vault/mcp`
    - Advanced, OAuth client ID: `nomade-home-claude` (no client secret)
 4. The user signs in on the NOMADE consent page. Explain the choices: **read** and **deposit** are two separate grants; a persistent read session can be granted.
-5. Verify with `/nomade:status`.
+5. Verify with `/nomade-home:status`.
 
 ## Rules / Règles
 

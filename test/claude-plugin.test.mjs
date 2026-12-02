@@ -18,8 +18,8 @@ async function files(dir) {
 }
 
 test('plugin manifest is valid', async () => {
-  const manifest = await json('plugins/nomade/.claude-plugin/plugin.json');
-  assert.equal(manifest.name, 'nomade');
+  const manifest = await json('plugins/nomade-home/.claude-plugin/plugin.json');
+  assert.equal(manifest.name, 'nomade-home');
   assert.equal(manifest.version, '1.0.0-rc.1');
   assert.equal(manifest.license, 'Apache-2.0');
   assert.ok(manifest.description.length > 20);
@@ -29,30 +29,30 @@ test('marketplace lists the plugin', async () => {
   const market = await json('.claude-plugin/marketplace.json');
   assert.equal(market.name, 'nomade');
   assert.equal(market.plugins.length, 1);
-  assert.equal(market.plugins[0].name, 'nomade');
-  assert.equal(market.plugins[0].source, './plugins/nomade');
+  assert.equal(market.plugins[0].name, 'nomade-home');
+  assert.equal(market.plugins[0].source, './plugins/nomade-home');
   assert.ok((await stat(join(root, market.plugins[0].source))).isDirectory());
 });
 
 test('plugin contains no secret-looking strings', async () => {
-  for (const file of await files(join(root, 'plugins/nomade'))) {
+  for (const file of await files(join(root, 'plugins/nomade-home'))) {
     assert.doesNotMatch(await readFile(file, 'utf8'), /(secret|token)\s*[:=]\s*\S{12,}/i, file);
   }
 });
 
 test('nomade-memory has front matter', async () => {
-  const text = await read('plugins/nomade/skills/nomade-memory/SKILL.md');
+  const text = await read('plugins/nomade-home/skills/nomade-memory/SKILL.md');
   assert.match(text, /^---\nname: nomade-memory\n/);
   assert.match(text, /description:.*NOMADE.*memory/i);
 });
 
 test('behaviour rules are present', async () => {
-  const text = await read('plugins/nomade/skills/nomade-memory/SKILL.md');
+  const text = await read('plugins/nomade-home/skills/nomade-memory/SKILL.md');
   for (const word of ['vault_bootstrap_memory', 'project_map', 'project_resume', 'token']) assert.ok(text.includes(word), word);
 });
 
 test('instructions are bilingual', async () => {
-  const text = await read('plugins/nomade/INSTRUCTIONS.md');
+  const text = await read('plugins/nomade-home/INSTRUCTIONS.md');
   const [fr, en] = [text.indexOf('## Français'), text.indexOf('## English')];
   assert.ok(fr >= 0 && en > fr);
   assert.ok(text.slice(fr, en).includes('project_resume') && text.slice(en).includes('project_resume'));
@@ -60,17 +60,17 @@ test('instructions are bilingual', async () => {
 
 test('commands have front matter and reference their tools', async () => {
   for (const name of ['connect', 'status', 'resume']) {
-    assert.match(await read(`plugins/nomade/commands/${name}.md`), /^---\ndescription: .+\n/, name);
+    assert.match(await read(`plugins/nomade-home/commands/${name}.md`), /^---\ndescription: .+\n/, name);
   }
-  const connect = await read('plugins/nomade/commands/connect.md');
+  const connect = await read('plugins/nomade-home/commands/connect.md');
   assert.ok(connect.includes('check-instance.mjs') && connect.includes('nomade-connect'));
-  const resume = await read('plugins/nomade/commands/resume.md');
+  const resume = await read('plugins/nomade-home/commands/resume.md');
   assert.match(resume, /argument-hint:/);
   assert.ok(resume.includes('project_resume'));
 });
 
 test('connect skill covers client, limits and secrets', async () => {
-  const text = await read('plugins/nomade/skills/nomade-connect/SKILL.md');
+  const text = await read('plugins/nomade-home/skills/nomade-connect/SKILL.md');
   assert.match(text, /^---\nname: nomade-connect\n/);
   for (const word of ['nomade-home-claude', 'claude.ai', 'V1.1', 'secret']) assert.ok(text.includes(word), word);
 });

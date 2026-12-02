@@ -1,4 +1,4 @@
-# NOMADE instructions for Claude chats and Projects
+# NOMADE Home instructions for Claude chats and Projects
 
 Paste the block for your language into your Claude Project instructions or custom instructions (mobile, web, desktop), after adding the NOMADE connector (see `docs/guide/connecter-claude.md`).
 
