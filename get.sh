@@ -9,7 +9,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
 
 REPO='https://github.com/nomade-project/NOMADE-Community.git'
-DEFAULT_REF='bcacbfd1d7b89a06fc5ce696d62fe884418502a0'
+DEFAULT_REF='f2cb0ba0f2b421e831513daa9ebd76e6d944de4e'
 DEST='/usr/local/src/NOMADE-Community'
 MARKER='.nomade-get'
 
