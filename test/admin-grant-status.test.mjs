@@ -36,3 +36,16 @@ test('owner API reports null on failure and only exposes aggregate data',async()
  assert.equal(active.agents[0].callback_uri,undefined);
  assert.doesNotMatch(JSON.stringify(active),/ciphertext|grant_ref|accountId|access_token/);
 });
+
+test('owner API rejects unknown client identities, extra fields and unsupported environments',async()=>{
+ const calls=[];
+ const client={clientId:'nomade-home-claude',agentId:'nomade-claude-reader',scopes:['mcp:read']};
+ const options={pool:{query:async()=>[]},clients:[client],grantRevoke:async id=>{calls.push(id);return {complete:true,revoked:1}}};
+ const api=makeAdminApi({...options,environment:'home'});
+ assert.equal((await api.agents()).revocation_available,true);
+ for(const body of [{},{client_id:'other'},{client_id:client.clientId,grant_ref:'a'.repeat(64)}])await assert.rejects(api.revokeAgent(body));
+ assert.deepEqual(calls,[]);
+ assert.deepEqual(await api.revokeAgent({client_id:client.clientId}),{complete:true,revoked:1});
+ assert.deepEqual(calls,[client.clientId]);
+ await assert.rejects(makeAdminApi(options).revokeAgent({client_id:client.clientId}));
+});
