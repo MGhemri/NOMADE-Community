@@ -1,5 +1,7 @@
 # NOMADE — Guide & Documentation
 
+[Read the English guide](en-index.md) · Français
+
 Bienvenue. NOMADE est la **mémoire de projets** de cette installation. Vos assistants IA (ChatGPT, Claude, Antigravity…) la consultent pour reprendre un projet là où il en était. Avec votre autorisation, ils y déposent leurs avancées : l'assistant suivant les retrouve sans copier-coller.
 
 NOMADE n'est pas une IA. Il conserve, vérifie, compare et restitue. Il ne prend aucune décision à votre place.

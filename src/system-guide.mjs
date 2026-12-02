@@ -14,6 +14,7 @@ const sha = b => createHash('sha256').update(b).digest('hex');
 export const GUIDE_DIR = SYSTEM_PATH_PREFIX + 'Guide/';
 export const GUIDE_MANIFEST = SYSTEM_PATH_PREFIX + 'guide-manifest.json';
 export const GUIDE_FIRST = 'index.md';
+const GUIDE_INDEXES = ['en-index.md', GUIDE_FIRST];
 const MAX_MAP_NOTES = 6;
 
 export async function readGuideSource(dir) {
@@ -25,8 +26,9 @@ export async function readGuideSource(dir) {
 }
 
 export function guideProject(files) {
+  const notes = [...GUIDE_INDEXES.filter(name => files.has(name)), ...[...files.keys()].filter(name => !GUIDE_INDEXES.includes(name))];
   return Object.freeze({id: SYSTEM_PROJECT_ID, name: 'NOMADE — Guide & Documentation', kind: 'system', status: 'active',
-    notes: [...files.keys()].slice(0, MAX_MAP_NOTES).map(n => GUIDE_DIR + n)});
+    notes: notes.slice(0, MAX_MAP_NOTES).map(n => GUIDE_DIR + n)});
 }
 
 // Installs or refreshes the guide in the vault and commits it. Returns what changed and
