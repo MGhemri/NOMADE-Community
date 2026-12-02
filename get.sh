@@ -20,10 +20,12 @@ die() { printf '\nNOMADE: %s\n' "$*" >&2; exit 1; }
 
 ref=$DEFAULT_REF
 check=0
+extra=()
 for arg in "$@"; do
   if [[ $arg == --check ]]; then check=1
+  elif [[ $arg == --private ]]; then extra+=(--private)
   elif [[ $arg =~ ^[0-9a-f]{40}$ || $arg =~ ^v[0-9][0-9A-Za-z._-]{0,40}$ ]]; then ref=$arg
-  else die "Usage: sudo bash -c \"\$(curl -fsSL <URL>)\" nomade [<tag v1.2.3 | 40-hex commit>] [--check]"
+  else die "Usage: sudo bash -c \"\$(curl -fsSL <URL>)\" nomade [<tag v1.2.3 | 40-hex commit>] [--check] [--private]"
   fi
 done
 [[ $ref =~ ^[0-9a-f]{40}$ || $ref =~ ^v[0-9][0-9A-Za-z._-]{0,40}$ ]] || die 'This script has no release reference yet; pass a tag or a full commit hash.'
@@ -47,19 +49,19 @@ else
 fi
 command -v apt-get >/dev/null || problem 'apt-get is required.'
 
-flag=()
+flag=("${extra[@]}")
 if grep -qa 'Raspberry Pi' /proc/device-tree/model 2>/dev/null && command -v rpi-connect >/dev/null; then
-  flag=(--rpi-connect)
+  flag+=(--rpi-connect)
 fi
 
-say "NOMADE - installation. Vous aurez besoin de 3 choses, une seule fois :" \
-    "NOMADE - installation. You will need 3 things, once:"
+say "NOMADE - installation. Vous aurez besoin de 3 choses, une seule fois (l'installateur affiche chaque lien au bon moment) :" \
+    "NOMADE - installation. You will need 3 things, once (the installer shows each link at the right moment):"
 say "  1. Un compte Tailscale gratuit (connexion Google, Microsoft ou Apple) : https://login.tailscale.com/start" \
     "  1. A free Tailscale account (Google, Microsoft or Apple sign-in): https://login.tailscale.com/start"
 say "  2. Activer 'HTTPS Certificates' (un clic) : https://login.tailscale.com/admin/dns" \
     "  2. Turn on 'HTTPS Certificates' (one click): https://login.tailscale.com/admin/dns"
-say "  3. L'application Tailscale sur le téléphone ou l'ordinateur qui ouvrira NOMADE : https://tailscale.com/download" \
-    "  3. The Tailscale app on the phone or computer that will open NOMADE: https://tailscale.com/download"
+say "  3. Autoriser 'Funnel' (un clic, lien affiché par l'installateur) : l'adresse publique ouvre NOMADE sans application Tailscale" \
+    "  3. Allow 'Funnel' (one click, link shown by the installer): the public address opens NOMADE with no Tailscale app"
 printf '\n'
 
 if ! command -v git >/dev/null; then
@@ -93,8 +95,9 @@ trap - EXIT
 printf 'NOMADE %s (commit %s)\n' "$ref" "$sha"
 
 if ((check)); then
-  if ((problems)); then printf '\nCheck finished WITH PROBLEMS (above). Nothing was installed.\n'; exit 1; fi
-  printf '\nCheck OK. Would run: cd %s && bash install.sh %s\n' "$DEST" "${flag[*]:-}"
+  printf '\nWould run: cd %s && bash install.sh %s\n' "$DEST" "${flag[*]:-}"
+  if ((problems)); then printf 'Check finished WITH PROBLEMS (above). Nothing was installed.\n'; exit 1; fi
+  printf 'Check OK. Nothing was installed.\n'
   exit 0
 fi
 cd "$DEST"

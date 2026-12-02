@@ -8,13 +8,17 @@ die() { printf '\nNOMADE: %s\n' "$*" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$*"; }
 client_handoff=0
 rpi_connect=0
-if [[ $# == 1 ]]; then
-  case "$1" in
-    --client-handoff) client_handoff=1; shift;;
-    --rpi-connect) rpi_connect=1; shift;;
+public_console=1
+for arg in "$@"; do
+  case "$arg" in
+    --client-handoff) client_handoff=1;;
+    --rpi-connect) rpi_connect=1;;
+    --private) public_console=0;;
+    *) die 'Usage: sudo bash install.sh [--client-handoff] [--rpi-connect] [--private]';;
   esac
-fi
-[[ $# == 0 ]] || die 'Usage: sudo bash install.sh [--client-handoff | --rpi-connect]'
+done
+set --
+[[ $client_handoff == 0 ]] || public_console=0
 [[ $EUID == 0 ]] || die 'Run with sudo bash install.sh'
 [[ -t 0 && -t 1 ]] || die 'An interactive terminal is required'
 [[ $(cat /proc/1/comm) == systemd ]] || die 'A systemd host is required'
@@ -42,10 +46,17 @@ done
 printf 'NOMADE first installation (dedicated Debian host)\n'
 printf 'Installs signed APT packages from Debian, NodeSource (if needed), and Tailscale.\n'
 printf 'Connects this device to your chosen Tailscale account; HTTPS names are recorded in public certificate transparency logs.\n'
-printf 'The owner console stays private on port 8443. No public Funnel will be enabled.\n'
+if [[ $public_console == 1 ]]; then
+  printf 'At the end you will be asked whether NOMADE may be reachable from the Internet (Tailscale Funnel), so that your assistants and your browser need no VPN.\n'
+  printf 'The owner console is then protected by your passkey and TOTP code. You can decline, or close it later with: sudo node /opt/nomade/current/scripts/nomade-public.mjs off\n'
+else
+  printf 'The owner console stays private on port 8443. No public Funnel will be enabled.\n'
+fi
 if [[ $rpi_connect == 1 ]]; then
   printf 'Raspberry Pi Connect remote shell mode. Keep this browser tab open throughout the installation.\n'
-  printf 'Connect provides the terminal only; join your own Tailscale network on the device used to browse NOMADE.\n'
+  if [[ $public_console == 0 ]]; then
+    printf 'Connect provides the terminal only; join your own Tailscale network on the device used to browse NOMADE.\n'
+  fi
 fi
 printf 'Continue? [y/N]\n'
 read -r answer
@@ -210,7 +221,7 @@ npm ci --omit=dev --ignore-scripts
 # npm was invoked with a restrictive umask; allow the unprivileged service to read runtime dependencies.
 chmod -R a+rX,go-w node_modules
 install -d -m 0700 /etc/nomade
-node scripts/nomade-init.mjs --config-dir /etc/nomade --origin "https://$host"
+node scripts/nomade-init.mjs --config-dir /etc/nomade --origin "https://$host" --claude --antigravity
 # Reuse the same migration list as the standard migration tool; use root's local
 # Unix socket rather than placing an administrator password in shell arguments.
 node --input-type=module <<'NODE'
@@ -265,9 +276,23 @@ step 'Expose the console only to your private tailnet'
 tailscale serve --bg --tcp=8443 tcp://127.0.0.1:8443
 tailscale serve status
 node scripts/nomade-check.mjs
+public_ok=0
+if [[ $public_console == 1 ]]; then
+  stage=public-access
+  step 'Public access through Tailscale Funnel (optional)'
+  public_rc=0
+  node scripts/nomade-public.mjs on --config /etc/nomade/config.json || public_rc=$?
+  if [[ $public_rc == 0 ]]; then
+    public_ok=1
+  elif [[ $public_rc == 2 ]]; then
+    printf 'Public access declined. NOMADE stays private on your Tailscale network. To enable it later: sudo node /opt/nomade/current/scripts/nomade-public.mjs on\n'
+  else
+    printf 'Public access could not be enabled; NOMADE stays private on your Tailscale network. Retry later with: sudo node /opt/nomade/current/scripts/nomade-public.mjs on\n'
+  fi
+fi
 step 'Owner onboarding (private link, never share it)'
 printf 'The NOMADE server is installed and verified locally.\n'
-printf 'The public MCP endpoint, assistant enrollment, publication and backup scheduling are not enabled automatically.\n'
+printf 'Claude and Antigravity are enabled as readers (consent is asked at their first connection). Publication and backup scheduling are not enabled automatically.\n'
 if [[ $client_handoff == 1 ]]; then
   node scripts/nomade-setup-link.mjs --client-handoff
   cleanup
@@ -275,14 +300,21 @@ if [[ $client_handoff == 1 ]]; then
   while sleep 3600; do :; done
 else
   printf '\nOpen NOMADE from your own computer or phone, not from the SSH server.\n'
-  printf 'Recommended: install Tailscale on that device if needed: https://tailscale.com/download\n'
-  printf 'Sign in to the SAME tailnet that you just authorized on this server.\n'
-  printf 'Test this permanent private address in a new browser tab first (no secret token):\n\n  https://%s:8443/admin\n\n' "$host"
-  if [[ $rpi_connect == 1 ]]; then
-    printf 'Keep the Connect terminal tab open. Do not paste shell commands into the browser address bar.\n'
-    printf 'Raspberry Pi Connect does not forward the NOMADE HTTPS port. Connect your browser device to the same tailnet.\n'
+  if [[ $public_ok == 1 ]]; then
+    printf 'No VPN and no Tailscale app are needed. Test this address in any browser (no secret token):\n\n  https://%s\n\n' "$host"
+    if [[ $rpi_connect == 1 ]]; then
+      printf 'Keep the Connect terminal tab open. Do not paste shell commands into the browser address bar.\n'
+    fi
   else
-    printf 'If you prefer SSH tunneling without a Tailscale client, see the alternative client launcher in the guide.\n'
+    printf 'Recommended: install Tailscale on that device if needed: https://tailscale.com/download\n'
+    printf 'Sign in to the SAME tailnet that you just authorized on this server.\n'
+    printf 'Test this permanent private address in a new browser tab first (no secret token):\n\n  https://%s:8443/admin\n\n' "$host"
+    if [[ $rpi_connect == 1 ]]; then
+      printf 'Keep the Connect terminal tab open. Do not paste shell commands into the browser address bar.\n'
+      printf 'Raspberry Pi Connect does not forward the NOMADE HTTPS port. Connect your browser device to the same tailnet.\n'
+    else
+      printf 'If you prefer SSH tunneling without a Tailscale client, see the alternative client launcher in the guide.\n'
+    fi
   fi
   # BEGIN BROWSER ACCESS CHECK
   while true; do
@@ -301,12 +333,19 @@ else
         printf 'When access works, generate a link with: sudo node /opt/nomade/current/scripts/nomade-setup-link.mjs\n'
         break;;
       n|N)
-        printf '\nTroubleshooting private access (do not reinstall):\n'
-        printf '1. On the browser device, connect Tailscale to the intended tailnet. A browser login alone does not connect the device.\n'
-        printf '2. Check that both devices are connected at https://login.tailscale.com/admin/machines\n'
-        printf '3. If your tailnet has custom access rules, ask its administrator to permit ONLY authorized client devices/users to reach this server on TCP 8443.\n'
-        printf '   Review rules at https://login.tailscale.com/admin/acls ; NOMADE never changes your tailnet policy.\n'
-        printf '4. Retry https://%s:8443/admin in the browser. Do not enable public Funnel or disable firewalls to bypass this check.\n' "$host";;
+        if [[ ${public_ok:-0} == 1 ]]; then
+          printf '\nTroubleshooting public access (do not reinstall):\n'
+          printf '1. The first activation of Funnel can take up to 10 minutes to reach public DNS. Wait, then retry https://%s\n' "$host"
+          printf '2. Check the state: sudo node /opt/nomade/current/scripts/nomade-public.mjs status\n'
+          printf '3. Make sure the browser device is not behind a filter that blocks .ts.net names.\n'
+        else
+          printf '\nTroubleshooting private access (do not reinstall):\n'
+          printf '1. On the browser device, connect Tailscale to the intended tailnet. A browser login alone does not connect the device.\n'
+          printf '2. Check that both devices are connected at https://login.tailscale.com/admin/machines\n'
+          printf '3. If your tailnet has custom access rules, ask its administrator to permit ONLY authorized client devices/users to reach this server on TCP 8443.\n'
+          printf '   Review rules at https://login.tailscale.com/admin/acls ; NOMADE never changes your tailnet policy.\n'
+          printf '4. Retry https://%s:8443/admin in the browser. To open it to the Internet instead: sudo node /opt/nomade/current/scripts/nomade-public.mjs on\n' "$host"
+        fi;;
       *) printf 'Please enter y, n or q.\n';;
     esac
   done

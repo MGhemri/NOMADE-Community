@@ -1,6 +1,6 @@
 // Request handlers of the two NOMADE Home listeners (AUD-01, AUD-31).
 // - public: OAuth authorization and the MCP resources only (published on the public
-//   network). The owner console is never routed here.
+//   network). The owner console is never routed here; the bare address only redirects to it.
 // - admin: the owner console only, on its own private loopback listener (published
 //   on the private network). Its guard checks the private origin (same RP ID, private port).
 // A global rate limit is taken before any MCP dispatch, so floods are refused before
@@ -24,6 +24,12 @@ export function makeHomeHandlers({identity, adminIdentity = null, mcp, proposer 
       const wait = globalLimit.take('mcp');
       if (wait > 0) return refuse(res, 429, wait);
       return HOME_VAULT_ROUTES.has(req.url) ? mcp(req, res) : proposer.handle(req, res);
+    }
+    // The bare public address opens the owner console. The target is fixed by the
+    // configured identity, never built from the request, so it cannot be turned into a redirect to elsewhere.
+    if (adminIdentity && (req.method === 'GET' || req.method === 'HEAD') && req.url.split('?', 1)[0] === '/') {
+      res.writeHead(302, {'Cache-Control': 'no-store', Location: adminIdentity.origin + '/admin'});
+      return res.end();
     }
     if (req.url.split('?', 1)[0] === '/token/introspection') return refuse(res, 404);
     if (selectRoute(req.url, {homePasskeyEnrollment: true}) === 'authorization') return auth(req, res);

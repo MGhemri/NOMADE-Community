@@ -109,3 +109,26 @@ test('makeServer refuses an authenticated actor over its limit with 429 and Retr
   } finally { await new Promise(r => server.close(r)); }
   assert.throws(() => makeServer({agents, hosts, limitActor: 'x'}), /actor limiter/);
 });
+
+test('the public root opens the owner console at a fixed address, never one taken from the request', () => {
+  const {h, calls, run} = harness();
+  for (const method of ['GET', 'HEAD']) {
+    const res = run(h.publicHandler, request('/', {method}));
+    assert.equal(res.status, 302, method);
+    assert.equal(res.headers.Location, 'https://nomade.example.invalid:8443/admin');
+    assert.equal(res.headers['Cache-Control'], 'no-store');
+  }
+  assert.equal(run(h.publicHandler, request('/?next=https://evil.example')).headers.Location, 'https://nomade.example.invalid:8443/admin');
+  assert.equal(run(h.publicHandler, request('/', {method: 'POST'})).status, 404);
+  assert.equal(run(h.publicHandler, request('/admin')).status, 404, 'the console itself is still never routed here');
+  assert.equal(run(h.publicHandler, request('/', {id: {...identity, host: 'evil.example'}})).status, 403, 'unknown host refused before any redirect');
+  assert.deepEqual(calls, []);
+});
+
+test('without an owner console the public root stays a plain refusal', () => {
+  const noop = () => {};
+  const h = makeHomeHandlers({identity, mcp: noop, auth: noop, globalLimit: makeRateLimiter({max: 10, windowMs: 1000})});
+  const res = response();
+  h.publicHandler(request('/'), res);
+  assert.equal(res.status, 404);
+});

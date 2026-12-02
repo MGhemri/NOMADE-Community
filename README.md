@@ -38,7 +38,7 @@ NOMADE gives your AI assistants a **shared document-based memory**. It is self-h
 
 - **Targeted retrieval**: a project map at the beginning of each conversation, followed by project-specific context retrieval (Context Engine), with cited sources.
 - **Controlled submissions**: AI assistants submit reports. Nothing is written without the explicit consent of the installation owner.
-- **Security by default**: OAuth 2.1 with PKCE, passkeys or TOTP, read-only access by default, a private administration console, immediate revocation, and encrypted backups.
+- **Security by default**: OAuth 2.1 with PKCE, passkeys or TOTP, read-only access by default, an owner console protected by passkey and TOTP (private on your Tailscale network, or public through Tailscale Funnel if you choose), immediate revocation, and encrypted backups.
 - **Your data stays with you**: no paid service is required, and no data is sent anywhere other than to the assistants you authorize.
 
 ### Integrations and roadmap
@@ -48,7 +48,7 @@ NOMADE gives your AI assistants a **shared document-based memory**. It is self-h
 
 ### Getting started
 
-For a dedicated fresh Debian or Raspberry Pi OS host, see the [experimental automatic installer](docs/guide/installation-automatique.md). The manual guide remains available. **The `main` branch is development code, not a new release.** The published RC.1 tag and its archive remain unchanged. The browser-only administration route without a VPN client is not yet available.
+For a dedicated fresh Debian or Raspberry Pi OS host, see the [experimental automatic installer](docs/guide/installation-automatique.md). The manual guide remains available. **The `main` branch is development code, not a new release.** The published RC.1 tag and its archive remain unchanged. The installer can open NOMADE through Tailscale Funnel so that no VPN client is needed on the browsing device (experimental, optional, reversible).
 
 A fresh installation contains no user projects, only the system project **“NOMADE — Guide & Documentation”**. Your AI assistants can therefore help you install and use NOMADE from their first connection.
 
@@ -68,7 +68,7 @@ NOMADE donne à vos assistants IA une **mémoire documentaire commune**. Elle es
 
 - **Lecture ciblée** : carte des projets en début de conversation, puis reprise par projet (Context Engine) avec les sources citées.
 - **Dépôt sous contrôle** : les IA déposent des rapports. Rien n'est écrit sans le consentement explicite du propriétaire de l'installation.
-- **Sécurité par défaut** : OAuth 2.1 avec PKCE, passkeys ou TOTP, lecture seule par défaut, console d'administration privée, révocation immédiate, sauvegardes chiffrées.
+- **Sécurité par défaut** : OAuth 2.1 avec PKCE, passkeys ou TOTP, lecture seule par défaut, console propriétaire protégée par passkey et TOTP (privée sur votre réseau Tailscale, ou publique via Tailscale Funnel si vous le choisissez), révocation immédiate, sauvegardes chiffrées.
 - **Vos données restent chez vous** : aucun service payant requis, aucune donnée envoyée ailleurs qu'aux assistants que vous autorisez.
 
 ### Intégrations et feuille de route
@@ -78,7 +78,7 @@ NOMADE donne à vos assistants IA une **mémoire documentaire commune**. Elle es
 
 ### Démarrer
 
-Sur une machine Debian ou Raspberry Pi OS vierge et dédiée, voir [l'installation automatique expérimentale](docs/guide/installation-automatique.md). Le guide manuel reste disponible. **La branche `main` contient du code en développement, pas une nouvelle release.** Le tag RC.1 et son archive restent inchangés. L'administration depuis un navigateur sans client VPN n'est pas encore disponible.
+Sur une machine Debian ou Raspberry Pi OS vierge et dédiée, voir [l'installation automatique expérimentale](docs/guide/installation-automatique.md). Le guide manuel reste disponible. **La branche `main` contient du code en développement, pas une nouvelle release.** Le tag RC.1 et son archive restent inchangés. L'installateur peut ouvrir NOMADE via Tailscale Funnel pour qu'aucun client VPN ne soit nécessaire sur l'appareil qui navigue (expérimental, facultatif, réversible).
 
 Une installation neuve ne contient aucun projet utilisateur, seulement le projet système **« NOMADE — Guide & Documentation »**. Vos IA peuvent donc vous aider à installer et utiliser NOMADE dès la première connexion.
 

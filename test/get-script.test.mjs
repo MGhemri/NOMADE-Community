@@ -78,3 +78,10 @@ test('a checkout missing the NOMADE product files is refused', () => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /not a NOMADE community checkout/);
 });
+
+test('--private is passed to the installer and nothing else is let through',() => {
+  const f = fixture();
+  const result = run(f.script, '--check', '--private');
+  assert.match(result.stdout, /Would run: cd .* && bash install\.sh --private/, result.stdout + result.stderr);
+  assert.equal(run(f.script, '--check', '--public=1').status, 1);
+});
