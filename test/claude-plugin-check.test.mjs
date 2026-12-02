@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {checkInstance, normalizeInstance} from '../plugins/nomade/scripts/check-instance.mjs';
+
+const listen = handler => new Promise(resolve => {
+  const server = createServer(handler);
+  server.listen(0, '127.0.0.1', () => resolve({server, origin: `http://127.0.0.1:${server.address().port}`}));
+});
+const nomade = (req, res) => {
+  if (req.url === '/.well-known/oauth-protected-resource/vault/mcp') {
+    res.setHeader('content-type', 'application/json');
+    return res.end(JSON.stringify({resource: 'https://x.example/vault/mcp'}));
+  }
+  if (req.url === '/vault/mcp') {
+    res.statusCode = 401;
+    res.setHeader('www-authenticate', 'Bearer resource_metadata="x"');
+    return res.end('{}');
+  }
+  res.statusCode = 404;
+  res.end();
+};
+
+test('valid instance returns connector values', async () => {
+  const {server, origin} = await listen(nomade);
+  try {
+    const result = await checkInstance(origin + '/');
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.connector, {name: 'NOMADE', url: origin + '/vault/mcp', clientId: 'nomade-home-claude', scope: 'mcp:read'});
+  } finally { server.close(); }
+});
+
+test('path, trailing slash and mcp suffix normalise to the same origin', () => {
+  for (const input of ['https://h.example', 'https://h.example/', 'https://h.example/vault/mcp', 'https://h.example/vault/mcp/?a=1']) {
+    assert.equal(normalizeInstance(input).mcpUrl, 'https://h.example/vault/mcp');
+  }
+});
+
+test('non-local http is refused', () => {
+  assert.throws(() => normalizeInstance('http://example.com'), /INSTANCE_NOT_HTTPS/);
+  assert.doesNotThrow(() => normalizeInstance('http://localhost:3000'));
+});
+
+test('credentials are refused and never echoed', () => {
+  assert.throws(() => normalizeInstance('https://user:hunter2secret@h.example'), error => {
+    assert.match(error.message, /INSTANCE_HAS_CREDENTIALS/);
+    assert.doesNotMatch(error.message, /hunter2secret/);
+    return true;
+  });
+});
+
+test('garbage input is invalid', () => {
+  assert.throws(() => normalizeInstance('not a url'), /INSTANCE_INVALID/);
+});
+
+test('html answer is not a NOMADE instance', async () => {
+  const {server, origin} = await listen((req, res) => { res.setHeader('content-type', 'text/html'); res.end('<html></html>'); });
+  try {
+    const result = await checkInstance(origin);
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'NOT_NOMADE');
+  } finally { server.close(); }
+});
+
+test('closed port is unreachable', async () => {
+  const {server, origin} = await listen(nomade);
+  await new Promise(resolve => server.close(resolve));
+  const result = await checkInstance(origin);
+  assert.deepEqual([result.ok, result.code], [false, 'UNREACHABLE']);
+});
+
+test('slow server times out', async () => {
+  const {server, origin} = await listen(() => {});
+  try {
+    const result = await checkInstance(origin, {timeoutMs: 150});
+    assert.deepEqual([result.ok, result.code], [false, 'TIMEOUT']);
+  } finally { server.closeAllConnections(); server.close(); }
+});
