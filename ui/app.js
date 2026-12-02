@@ -220,15 +220,15 @@ function connectField(label,value){
  if(!value)return "";
  return '<div class="connect-field"><span class="xs muted">'+esc(label)+'</span><div class="connect-value"><code>'+esc(value)+'</code><button class="btn ghost sm" type="button" data-copy="'+esc(value)+'" aria-label="'+esc("Copier "+label)+'">Copier</button></div></div>';
 }
-function connectProfile(a){
+function connectProfile(a,canRevoke){
  const scopes=Array.isArray(a.scopes)?a.scopes:[];
- const command=/^[A-Za-z0-9_-]{1,64}$/.test(a.client_id)?'sudo node /opt/nomade/current/scripts/nomade-owner-grants.mjs --config "$OWNER_GRANTS_CONFIG" revoke --client '+a.client_id:null;
- return '<section class="connect-profile"><div><strong>'+esc(a.label)+'</strong><p class="xs muted">'+esc(a.role)+'</p></div><div class="connect-status"><span class="tag '+(a.active_grants>0?"ok":"")+'">'+(Number.isInteger(a.active_grants)?a.active_grants>0?"Accords OAuth actifs : "+a.active_grants:"Aucun accord OAuth actif":"État des accords inconnu")+'</span></div><div class="pill-row">'+scopes.map(s=>'<span class="tag" title="'+esc(s.scope)+'">'+esc(s.label)+'</span>').join("")+'</div>'+connectField("URL MCP",a.mcp_url)+connectField("Client OAuth",a.client_id)+(a.callback_host?'<p class="xs muted">Domaine de retour : '+esc(a.callback_host)+'</p>':"")+(command?'<details><summary>Révoquer les accès de ce client</summary><p class="xs muted">Commande réservée à l’administrateur du serveur. OWNER_GRANTS_CONFIG doit désigner le fichier de configuration dédié à l’outil propriétaire. Elle révoque tous les accords de ce client, pas sa configuration.</p>'+connectField("Commande de révocation",command)+'</details>':"")+'</section>';
+ const action=canRevoke&&a.active_grants!==0?'<button class="btn ghost connect-revoke" type="button" data-revoke="'+esc(a.client_id)+'">Révoquer les accords</button>':"";
+ return '<section class="connect-profile"><div><strong>'+esc(a.label)+'</strong><p class="xs muted">'+esc(a.role)+'</p></div><div class="connect-status"><span class="tag '+(a.active_grants>0?"ok":"")+'">'+(Number.isInteger(a.active_grants)?a.active_grants>0?"Accords OAuth actifs : "+a.active_grants:"Aucun accord OAuth actif":"État des accords inconnu")+'</span></div><div class="pill-row">'+scopes.map(s=>'<span class="tag" title="'+esc(s.scope)+'">'+esc(s.label)+'</span>').join("")+'</div>'+connectField("URL MCP",a.mcp_url)+connectField("Client OAuth",a.client_id)+(a.callback_host?'<p class="xs muted">Domaine de retour : '+esc(a.callback_host)+'</p>':"")+action+'</section>';
 }
-function connectProvider(p,agents){
+function connectProvider(p,agents,canRevoke){
  const profiles=agents.filter(a=>a.client_id===p.client||String(a.client_id).startsWith(p.client+"-"));
  return '<article class="card connect-card"><div class="connect-brand"><span class="connect-monogram '+p.key+'" aria-hidden="true">'+p.mark+'</span><div><h2>'+p.name+'</h2><p class="xs muted">'+p.subtitle+'</p></div></div><div class="connect-status"><span class="tag '+(profiles.length?"ok":"")+'">'+(profiles.length?"Configuré":"Non configuré")+'</span><span class="tag">Connexion non vérifiée</span></div>'+
- (profiles.length?profiles.map(connectProfile).join(""):'<p class="muted sm">Ce client n’est pas activé sur cette instance. Consultez le guide d’installation avant de modifier la configuration du serveur.</p>')+
+ (profiles.length?profiles.map(a=>connectProfile(a,canRevoke)).join(""):'<p class="muted sm">Ce client n’est pas activé sur cette instance. Consultez le guide d’installation avant de modifier la configuration du serveur.</p>')+
  '<details '+(profiles.length?'':'open')+'><summary>Guide de connexion</summary><ol>'+p.steps.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol></details></article>';
 }
 V.agents=async el=>{
@@ -237,11 +237,20 @@ V.agents=async el=>{
  const other=agents.filter(a=>!AI_PROVIDERS.some(p=>a.client_id===p.client||String(a.client_id).startsWith(p.client+"-")));
  el.innerHTML=head("Connecter mes IA","Une mémoire commune, des assistants indépendants.",'<button class="btn" type="button" data-retry>'+ic("refresh",16)+'Actualiser</button>')+
  '<section class="connect-intro"><h2>Vos assistants, votre mémoire.</h2><p>Choisissez un assistant, copiez ses paramètres puis autorisez son accès. La lecture et le dépôt restent des permissions distinctes.</p><p class="xs muted">Un accord OAuth actif est une autorisation valide enregistrée par NOMADE, pas une preuve de connexion en temps réel. La dernière utilisation n’est pas disponible.</p></section>'+
- '<div class="connect-grid">'+AI_PROVIDERS.map(p=>connectProvider(p,agents)).join("")+'</div>'+
- (other.length?'<section class="card connect-help"><h2>Autres profils configurés</h2>'+other.map(connectProfile).join("")+'</section>':"")+
+ '<div class="connect-grid">'+AI_PROVIDERS.map(p=>connectProvider(p,agents,r.revocation_available===true)).join("")+'</div>'+
+ (other.length?'<section class="card connect-help"><h2>Autres profils configurés</h2>'+other.map(a=>connectProfile(a,r.revocation_available===true)).join("")+'</section>':"")+
  '<section class="card connect-help"><h2>Utiliser la mémoire commune</h2><p class="muted sm">Copiez ces instructions dans les préférences ou le projet de votre assistant.</p>'+connectField("Instructions de mémoire",MEMORY_INSTRUCTIONS)+'</section>'+
- '<section class="card connect-help"><h2>Gérer les autorisations</h2><p class="muted sm">La révocation est exécutée côté serveur par le propriétaire. Pour vérifier les accords OAuth existants, utilisez l’outil propriétaire avec son fichier de configuration dédié (variable OWNER_GRANTS_CONFIG). Ne partagez pas sa sortie publiquement.</p>'+connectField("Lister les accords",'sudo node /opt/nomade/current/scripts/nomade-owner-grants.mjs --config "$OWNER_GRANTS_CONFIG" list')+'</section>';
- $$( "[data-copy]",el).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast("Copié");}catch{toast("Copie impossible. Sélectionnez le texte manuellement.",true);}});
+ '<section class="card connect-help"><h2>Gérer les autorisations</h2><p class="muted sm">'+(r.revocation_available===true?'La révocation invalide les accords existants et les jetons associés du client choisi. Elle ne désactive pas son profil : un nouveau consentement pourra rétablir l’accès.':'La révocation depuis la console est indisponible. Utilisez l’outil propriétaire sur le serveur selon le guide NOMADE.')+'</p></section>';
+ $("[data-revoke]",el).forEach(b=>b.onclick=async()=>{
+  if(!confirm("Révoquer tous les accords OAuth existants de "+b.dataset.revoke+" ? Un nouveau consentement sera nécessaire."))return;
+  b.disabled=true;
+  try{
+   const result=await api("revoke-agent",{client_id:b.dataset.revoke});
+   toast(result.complete?"Accords révoqués : "+result.revoked:"Révocation partielle : actualisez et vérifiez les accords restants.",!result.complete);
+  }catch{toast("Révocation non confirmée. Vérifiez l’état des accords.",true);}
+  finally{if(location.hash==="#/agents")render();}
+ });
+ $( "[data-copy]",el).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast("Copié");}catch{toast("Copie impossible. Sélectionnez le texte manuellement.",true);}});
 };
 
 V.activity=async el=>{
