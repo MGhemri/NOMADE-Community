@@ -27,7 +27,7 @@ async function form(req){
  let size=0;const chunks=[];for await(const c of req){size+=c.length;if(size>4096)throw Error('Form too large');chunks.push(c);}
  const v=new URLSearchParams(Buffer.concat(chunks).toString('utf8'));return v;
 }
-const login=`<small>ENVIRONNEMENT LOCAL DE TEST</small><h1>NOMADE</h1><p>Console propriétaire — lecture seule</p><form class="login" method="post" action="/admin/login"><label for="credential">Identifiant secret de démonstration</label><input id="credential" name="credential" type="password" autocomplete="off" required maxlength="43"><button>${uiText("Sign in","Connexion")}</button></form>`;
+const login=()=>`<small>ENVIRONNEMENT LOCAL DE TEST</small><h1>NOMADE</h1><p>Console propriétaire — lecture seule</p><form class="login" method="post" action="/admin/login"><label for="credential">Identifiant secret de démonstration</label><input id="credential" name="credential" type="password" autocomplete="off" required maxlength="43"><button>${uiText("Sign in","Connexion")}</button></form>`;
 const labels=()=>({activeAgents:'Agents statiques actifs',pendingCas:uiText("Operations to reconcile","Opérations à réconcilier"),appliedCas:uiText("Confirmed operations","Opérations confirmées"),oauthRecords:`${uiText("OAuth records","Enregistrements OAuth")} actifs`});
 // Legacy single-row limiter, kept for compatibility. New code uses owner-attempts.mjs.
 export async function limitOwnerAttempts(pool,now){
@@ -152,7 +152,7 @@ export function makeLocalAdminConsole({pool,adminTokenHash,port,clock=Date.now,s
    return json(res,code?e.status:503,{error:code??'unavailable'});
   }
  }
- const loginPage=()=>uiOn?uiLogin():secure?login.replace('</label>','</label>').replace(`<button>${uiText("Sign in","Connexion")}</button>`,`<label>${uiText("Security code","Code de sécurité")}<input name="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></label><button>${uiText("Sign in","Connexion")}</button>`):login;
+ const loginPage=()=>uiOn?uiLogin():secure?login().replace('</label>','</label>').replace(`<button>${uiText("Sign in","Connexion")}</button>`,`<label>${uiText("Security code","Code de sécurité")}<input name="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></label><button>${uiText("Sign in","Connexion")}</button>` ):login();
  const server=createServer((req,res)=>withUiLanguage(req,async()=>{
   try{
    const externalSetup=req.method==='GET'&&req.url?.split('?',1)[0]==='/admin/setup'&&
