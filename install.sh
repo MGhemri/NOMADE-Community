@@ -289,8 +289,8 @@ if [[ $public_console == 1 ]]; then
       public_ok=1
       printf 'Public access is ON but not yet verified from the Internet (DNS propagation can take up to 10 minutes).\n'
       printf 'NOMADE is exposed as soon as it answers. Check later with: node /opt/nomade/current/scripts/nomade-public-check.mjs %s\n' "$host";;
-    2) printf 'Public access declined; nothing was changed. NOMADE stays private on your Tailscale network. To enable it later: sudo node /opt/nomade/current/scripts/nomade-public.mjs on\n';;
-    1) printf 'Public access could not be enabled. The previous network state was restored and verified: NOMADE stays private on your Tailscale network. Retry later with: sudo node /opt/nomade/current/scripts/nomade-public.mjs on\n';;
+    2) printf 'Public access declined; existing network state was not changed. To enable it later: sudo node /opt/nomade/current/scripts/nomade-public.mjs on\n';;
+    1) printf 'Public access could not be enabled. No new public mapping was verified; check the existing state with tailscale funnel status. Retry later with: sudo node /opt/nomade/current/scripts/nomade-public.mjs on\n';;
     *)
       printf '\nWARNING: public access failed AND the previous network state could not be verified. NOMADE may still be reachable from the Internet.\n' >&2
       printf 'Run: sudo node /opt/nomade/current/scripts/nomade-public.mjs off   then check: tailscale funnel status\n' >&2;;
