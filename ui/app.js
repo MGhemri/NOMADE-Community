@@ -241,7 +241,7 @@ V.agents=async el=>{
  (other.length?'<section class="card connect-help"><h2>Autres profils configurés</h2>'+other.map(a=>connectProfile(a,r.revocation_available===true)).join("")+'</section>':"")+
  '<section class="card connect-help"><h2>Utiliser la mémoire commune</h2><p class="muted sm">Copiez ces instructions dans les préférences ou le projet de votre assistant.</p>'+connectField("Instructions de mémoire",MEMORY_INSTRUCTIONS)+'</section>'+
  '<section class="card connect-help"><h2>Gérer les autorisations</h2><p class="muted sm">'+(r.revocation_available===true?'La révocation invalide les accords existants et les jetons associés du client choisi. Elle ne désactive pas son profil : un nouveau consentement pourra rétablir l’accès.':'La révocation depuis la console est indisponible. Utilisez l’outil propriétaire sur le serveur selon le guide NOMADE.')+'</p></section>';
- $("[data-revoke]",el).forEach(b=>b.onclick=async()=>{
+ $$("[data-revoke]",el).forEach(b=>b.onclick=async()=>{
   if(!confirm("Révoquer tous les accords OAuth existants de "+b.dataset.revoke+" ? Un nouveau consentement sera nécessaire."))return;
   b.disabled=true;
   try{
@@ -250,7 +250,7 @@ V.agents=async el=>{
   }catch{toast("Révocation non confirmée. Vérifiez l’état des accords.",true);}
   finally{if(location.hash==="#/agents")render();}
  });
- $( "[data-copy]",el).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast("Copié");}catch{toast("Copie impossible. Sélectionnez le texte manuellement.",true);}});
+ $$("[data-copy]",el).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast("Copié");}catch{toast("Copie impossible. Sélectionnez le texte manuellement.",true);}});
 };
 
 V.activity=async el=>{
