@@ -64,7 +64,18 @@ export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,
  // nothing is sampled until the owner opens the console. `system` may inject a monitor (tests, fixtures).
  const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(Error('timeout')),ms).unref())]);
  let appVersion;
- const appInfo=()=>{if(appVersion===undefined){try{const m=JSON.parse(readFileSync(new URL('../EXPORT-MANIFEST.json',import.meta.url),'utf8'));if(typeof m.tag==='string'&&m.tag){appVersion=m.tag.replace(/^v/,'').slice(0,32);return appVersion;}}catch{}try{const j=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));appVersion=typeof j.version==='string'?j.version.slice(0,32):null;}catch{appVersion=null;}}return appVersion;};
+ const appInfo=()=>{
+  if(appVersion!==undefined)return appVersion;
+  try{
+   const {version}=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+   if(typeof version==='string'&&version)return appVersion=version.slice(0,32);
+  }catch{}
+  try{
+   const {tag}=JSON.parse(readFileSync(new URL('../EXPORT-MANIFEST.json',import.meta.url),'utf8'));
+   if(typeof tag==='string'&&tag)return appVersion=tag.replace(/^v/,'').slice(0,32);
+  }catch{}
+  return appVersion=null;
+ };
  let dbVersion=null,dbVersionAt=0;
  const versions=async()=>{
   if(Date.now()-dbVersionAt>600_000){

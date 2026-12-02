@@ -30,7 +30,7 @@ Open-source · Self-hosted · Shared AI memory
 ---
 
 > **Release candidate · Version candidate**  
-> The current published release is RC.1. `main` is a development branch. / La version publiée est RC.1. `main` est une branche de développement.
+> Installer and documentation for [NOMADE RC.2](https://github.com/nomade-project/NOMADE-Community/releases/tag/v1.0.0-rc.2). / Installateur et documentation de NOMADE RC.2.
 
 ## English
 
@@ -48,13 +48,13 @@ NOMADE gives your AI assistants a **shared document-based memory**. It is self-h
 
 ### Getting started
 
-For a dedicated fresh Debian or Raspberry Pi OS host, see the [experimental automatic installer](docs/guide/installation-automatique.md). The manual guide remains available. **The `main` branch is development code, not a new release.** The published RC.1 tag and its archive remain unchanged. The installer can open NOMADE through Tailscale Funnel so that no VPN client is needed on the browsing device (experimental, optional, reversible).
+For a dedicated fresh Debian or Raspberry Pi OS host, see the [experimental automatic installer](docs/guide/installation-automatique.md). The manual guide remains available. The installer downloads the `v1.0.0-rc.2` release tag. The installer can open NOMADE through Tailscale Funnel so that no VPN client is needed on the browsing device (experimental, optional, reversible).
 
 A fresh installation contains no user projects, only the system project **“NOMADE — Guide & Documentation”**. Your AI assistants can therefore help you install and use NOMADE from their first connection.
 
-1. Read the [installation guide](docs/guide/installation.md) (in French): Linux x64 or ARM64, Node.js 22 or 24, and MariaDB.
-2. Connect your first assistant: [Connecting an AI assistant](docs/guide/connecter-une-ia.md) (in French). Claude users: [Connecting Claude](docs/guide/connecter-claude.md), one connection for every Claude app.
-3. Explore the rest of the [documentation](docs/guide/index.md) (in French).
+1. Read the [installation guide](docs/guide/en-installation.md): Linux x64 or ARM64, Node.js 22 or 24, and MariaDB.
+2. Connect your first assistant: [Connecting an AI assistant](docs/guide/en-connect-assistant.md). Claude users: [Connecting Claude](docs/guide/en-connect-claude.md), one connection for every Claude app.
+3. Explore the rest of the [documentation](docs/guide/en-index.md).
 
 ### License
 
@@ -78,7 +78,7 @@ NOMADE donne à vos assistants IA une **mémoire documentaire commune**. Elle es
 
 ### Démarrer
 
-Sur une machine Debian ou Raspberry Pi OS vierge et dédiée, voir [l'installation automatique expérimentale](docs/guide/installation-automatique.md). Le guide manuel reste disponible. **La branche `main` contient du code en développement, pas une nouvelle release.** Le tag RC.1 et son archive restent inchangés. L'installateur peut ouvrir NOMADE via Tailscale Funnel pour qu'aucun client VPN ne soit nécessaire sur l'appareil qui navigue (expérimental, facultatif, réversible).
+Sur une machine Debian ou Raspberry Pi OS vierge et dédiée, voir [l'installation automatique expérimentale](docs/guide/installation-automatique.md). Le guide manuel reste disponible. L’installateur télécharge le tag `v1.0.0-rc.2`. L'installateur peut ouvrir NOMADE via Tailscale Funnel pour qu'aucun client VPN ne soit nécessaire sur l'appareil qui navigue (expérimental, facultatif, réversible).
 
 Une installation neuve ne contient aucun projet utilisateur, seulement le projet système **« NOMADE — Guide & Documentation »**. Vos IA peuvent donc vous aider à installer et utiliser NOMADE dès la première connexion.
 
