@@ -97,9 +97,12 @@ test('Claude, Antigravity and ChatGPT: connector, OAuth, consent, permissions, m
   await t.test('the values the three kits give the user are exactly the server profiles', async () => {
     // The kits read the public OAuth discovery document: serve the REAL one from the real connector.
     const real = await s.publicRequest('/.well-known/oauth-protected-resource/vault/mcp');
-    const fetchImpl = async url => {
-      assert.equal(new URL(url).pathname, '/.well-known/oauth-protected-resource/vault/mcp');
-      return new Response(real.text, {status: 200, headers: {'content-type': 'application/json'}});
+    const fetchImpl = async (url, options) => {
+      const path = new URL(url).pathname;
+      if(path === '/.well-known/oauth-protected-resource/vault/mcp') return new Response(real.text, {status:200,headers:{'content-type':'application/json'}});
+      assert.equal(path, READ);
+      const answer = await s.publicRequest(path,{method:options.method,headers:options.headers,body:options.body});
+      return new Response(answer.text,{status:answer.status,headers:answer.headers});
     };
     for (const client of CLIENTS) {
       const connector = profiles.get(`${client.name}/connector.json`).read;
