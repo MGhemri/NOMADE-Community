@@ -181,11 +181,14 @@ async function start() {
       await pool.query('SELECT id FROM aimh_vault_proposal_guard WHERE id=1');
       const policyText = await readFile(join(documentary.root, 'mcp-policy.json'), 'utf8'); // content is pinned by its SHA-256 just below
       if (createHash('sha256').update(policyText).digest('hex') !== documentary.policySha256) throw Error('Documentary policy changed');
-      const rootTree = JSON.parse(policyText).root_tree;
+      const policy = JSON.parse(policyText);
+      const rootTree = policy.root_tree;
+      const {validateNrpPolicy} = await import('./src/home-nrp-policy.mjs');
+      const pinnedReceipts = validateNrpPolicy(policy.nrp).receipts;
       // Under refresh the proposer reads the SERVED generation (commit and tree), at every call; otherwise the pinned profile.
       proposer = buildHomeProposer({profile:proposeProfile, identity, authorization, introspection:{clientId:resourceClient, clientSecret:config.introspectionSecret},
         pool, encryptionKey:Buffer.from(config.encryptionKey, 'base64url'), repoDir:referenceRepo,
-        current:snapshotService ? () => snapshotService.current() : () => ({commit:documentary.commit, rootTree}),
+        current:snapshotService ? () => snapshotService.current() : () => ({commit:documentary.commit, rootTree, receipts:pinnedReceipts}),
         generationConsent:() => snapshotService ? snapshotService.consent() : documentary.consent,
         projectMap:() => (snapshotService ? snapshotService.documentary() : tools.documentary ?? uiProjection)?.projectMap, limitActor});
     }

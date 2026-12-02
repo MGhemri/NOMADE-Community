@@ -25,6 +25,7 @@ import {homeConnectorIdentity} from '../src/home-connector-identity.mjs';
 import {buildHomeProposer} from '../src/home-propose-wiring.mjs';
 import {vaultSpecs} from '../src/approved-vault-memory.mjs';
 import {proposalSpecs} from '../src/vault-proposals.mjs';
+import {parseReportNote, buildProposal} from '../src/doc-report.mjs';
 
 const sha = v => createHash('sha256').update(v).digest('hex');
 const token = () => randomBytes(32).toString('base64url');
@@ -179,7 +180,19 @@ test('Home proposals: separate client, audience, consent and catalogue; revocati
   assert.equal(rows(), 1);
 
   // Quota from the profile (maxDrafts = 2).
-  assert.ok(!result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_propose_note', proposeArgs('01_Inbox/AI_Proposals/idea-note-cc.md', {base}))).isError);
+  const report = {schema_version: 2, project_id: 'fixture', mission: 'plugin-recipe', revision: 1, at: '2026-12-02T20:00:00Z', source_ref: 'fictional test', summary: 'Report from the native tool', completed: ['Verified'], decisions: [{key:'transport', text:'MCP'}], blockers: [], next_actions: [], references: [], supersedes: []};
+  const reportArgs = {report_json: JSON.stringify(report), base_commit_sha: base};
+  const rejectedReport = result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_submit_report', {...reportArgs, report_json: JSON.stringify({...report, author_agent:'spoof'})}));
+  assert.equal(rejectedReport.isError, true);
+  assert.equal(rows(), 1);
+  const submitted = result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_submit_report', reportArgs));
+  assert.ok(!submitted.isError, JSON.stringify(submitted));
+  const receipt = submitted.structuredContent;
+  assert.equal(receipt.target_path, buildProposal(report,{agent:HOME_PROPOSER_AGENT,baseCommit:base}).target_path);
+  const replayReport = result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_submit_report', reportArgs));
+  assert.equal(replayReport.structuredContent.proposal_id, receipt.proposal_id);
+  const readBack = result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_get_proposal', {proposal_id:receipt.proposal_id})).structuredContent.proposal;
+  assert.deepEqual(parseReportNote(readBack.content), {report, agent:HOME_PROPOSER_AGENT});
   assert.equal(result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_propose_note', proposeArgs('01_Inbox/AI_Proposals/idea-note-dd.md', {base}))).isError, true);
   assert.equal(rows(), 2);
 

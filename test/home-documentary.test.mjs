@@ -600,6 +600,25 @@ test('NRP-lite publication record on the real Home MCP path: owner value, kept v
   assert.ok(view.superseded.some(d => d.k === 'hebergement' && d.t === 'Raspberry Pi'));
   assert.ok(ib);
 
+  const source = view.sources[heb.s];
+  const n3 = await call('project_read_section', {id: source.id, offset: 0, budget: 1200, spent: 100});
+  assert.equal(n3.isError, undefined, n3.content[0].text);
+  assert.equal(n3.structuredContent, undefined);
+  assert.equal(n3.content.length, 1);
+  const wrapped = parsed(n3);
+  assert.deepEqual(Object.keys(wrapped), ['section']);
+  assert.equal(wrapped.section.path, source.path);
+  assert.match(wrapped.section.content, /VPS/);
+  assert.ok(wrapped.section.tokens.tokens + 100 <= 1200);
+  const flat = parsed(await call('project_read_section', {id: source.id, budget: 1200, format: 'flat'}));
+  assert.equal(flat.content, wrapped.section.content);
+  assert.equal(flat.sha256, wrapped.section.sha256);
+  const badFormat = await call('project_read_section', {id: source.id, format: 'invalid'});
+  assert.equal(parsed(badFormat).status, 400);
+  const missingProject = await call('project_get_context', {project_id:'absent-recipe', budget:1200});
+  assert.equal(parsed(missingProject).status, 404);
+  assert.equal(parsed(missingProject).error, 'Unknown project');
+
   const moved = parsed(await call('project_read_section', {id: 'Projets/Ancien.md#_'}));
   assert.deepEqual([moved.kind, moved.to, moved.status], ['moved', 'Projets/Nouveau.md', 'moved']);
   const unknown = await call('project_read_section', {id: 'Projets/Inexistant.md#_'});

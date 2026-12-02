@@ -3,6 +3,7 @@ import {scan} from './memory.mjs';
 import {problem} from './operation-journal.mjs';
 import {HOME_PROPOSER_IDENTITIES} from './home-agent-ids.mjs';
 import {projectInitPath, projectInitPrefix} from './project-init.mjs';
+import {buildProposal} from './doc-report.mjs';
 // 'owner-ui-proposer' is reachable only from the authenticated owner admin UI
 // (src/admin-api.mjs). No OAuth client maps to it (see test/admin-api.test.mjs).
 const identities=Object.freeze({'chatgpt-vault-proposer':'obs-vault-chatgpt-proposer','antigravity-vault-proposer':'obs-vault-antigravity-proposer','claude-vault-proposer':'obs-vault-claude-proposer',...HOME_PROPOSER_IDENTITIES,'owner-ui-proposer':'owner-admin-ui'});
@@ -11,6 +12,7 @@ const spec=(properties,required,readOnly,description)=>({scope:'propose',propert
 export const MAX_PROPOSAL_BYTES=32768;
 export const proposalSpecs=Object.freeze({
  vault_propose_note:spec({operation:str,target_path:str,base_commit_sha:str,proposed_content:str,rationale:str,idempotency_key:str},['operation','target_path','base_commit_sha','proposed_content','rationale','idempotency_key'],false,'Save a private new-note draft only. Never publishes or modifies a local note. A report is an agent claim: to correct your own decision, target {key, version}; a different value without a target is contested.'),
+ vault_submit_report:spec({report_json:str,base_commit_sha:str},['report_json','base_commit_sha'],false,'Submit a structured report as JSON (schema_version: 2; project_id, mission, revision, at UTC ISO seconds, source_ref, summary, completed[], decisions[{key,text,refs?}], blockers[], next_actions[], references[], supersedes[{key,version}]). The server renders canonical Markdown, binds the authenticated author, derives the report ID, path and stable idempotency key. Returns a private draft, not publication.'),
  vault_list_proposals:spec({after:integer,limit:integer},[],true,'List your own private draft metadata.'),
  vault_get_proposal:spec({proposal_id:str,offset:integer},['proposal_id'],true,'Read your own draft by UTF-8 pages.')
 });
@@ -51,6 +53,13 @@ export class VaultProposalJournal{
  }
  async call(actor,name,a,{beforeCreate}={}){
   validate(actor,name,a,this.allowProjectInit);const id=actor.id;
+  if(name==='vault_submit_report'){
+   validText(a.report_json,MAX_PROPOSAL_BYTES);
+   let report;try{report=JSON.parse(a.report_json);}catch{throw problem(400,'Invalid report JSON');}
+   if(report?.schema_version!==2)throw problem(400,'Structured submission requires schema_version 2');
+   a=buildProposal(report,{agent:id,baseCommit:a.base_commit_sha});name='vault_propose_note';
+   validate(actor,name,a,this.allowProjectInit);
+  }
   if(name==='vault_list_proposals'){
    const rows=await this.pool.query('SELECT '+fields+' FROM aimh_vault_proposals WHERE author_agent=? AND seq>? ORDER BY seq LIMIT ?',[id,a.after??0,(a.limit??10)+1]);
    const limit=a.limit??10,items=rows.slice(0,limit).map(metadata);return {proposals:items,next_after:rows.length>limit?items.at(-1).seq:null};
