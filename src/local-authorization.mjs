@@ -4,7 +4,7 @@ import Provider,{errors} from 'oidc-provider';
 import {createOidcAdapter} from './oidc-adapter.mjs';
 import {reserveOwnerAttempt,refundOwnerAttempt} from './owner-attempts.mjs';
 import {passkeyClientScript} from './owner-passkeys.mjs';
-import {authPage} from './admin-ui.mjs';
+import {authPage,UI_CSP} from './admin-ui.mjs';
 import {makeInternalIntrospector} from './internal-introspection.mjs';
 import {missionClients} from './mission-clients.mjs';
 import {vaultClients} from './vault-clients.mjs';
@@ -192,6 +192,15 @@ const documentPolicy=cid=>proposers.has(cid)?consentNow(proposers.get(cid).conse
  const clientPolicy=(_ctx,client,t)=>client.clientId===introspectionClientId&&clients.has(t.clientId)&&t.aud===resourceFor(t.clientId);
  const allowedPolicy=documentConsentStore?async(ctx,client,t)=>clientPolicy(ctx,client,t)&&await hasDocumentConsent(t.grantId,t.clientId):clientPolicy;
  const provider=new Provider(issuer,{
+  ...(ui?{renderError:async(ctx,out)=>{
+   const invalidClient=out.error==='invalid_client';
+   const message=invalidClient
+    ? 'Demandez au propriétaire d’activer ce client avec l’adresse de retour exacte, puis relancez la connexion depuis votre application.'
+    : 'Relancez la connexion depuis l’application qui l’a initiée.';
+   ctx.type='html';
+   ctx.set({...baseHeaders,'Content-Security-Policy':UI_CSP});
+   ctx.body=authPage({title:'Autorisation indisponible',body:'<h1>Autorisation indisponible</h1><p>'+message+'</p><span class="err-code">'+esc(out.error)+'</span>'});
+  }}:{}),
   adapter:Adapter,jwks,
   clients:[
    ...[...clients.values()].map(c=>({client_id:c.clientId,redirect_uris:[c.redirectUri],response_types:['code'],grant_types:offlineAllowed(c)?['authorization_code','refresh_token']:['authorization_code'],token_endpoint_auth_method:'none'})),
@@ -253,7 +262,7 @@ if(!grant||grant.isExpired||grant.clientId!==cid||!await hasDocumentConsent(gran
   return !!sess&&sess.accountId===account&&Number.isSafeInteger(sess.loginTs)&&sess.loginTs<=t&&t-sess.loginTs<=consentReauthSeconds;
  }
 
- // New visual shell, opt-in (assets are served by the admin console). Same
+ // New visual shell, opt-in (same-origin access assets). Same
  // CSP rules, same forms and field names; only the template and copy change.
  const SCOPE_TEXT={'mcp:read':'Lire les notes approuvées','mcp:write':'Écrire (bac à sable uniquement)','mcp:handoff':'Relayer des missions entre agents','mcp:propose':'Déposer des brouillons privés','openid':'Vous identifier','offline_access':'Rester connecté sans vous redemander'};
  const ERR_COPY={'Accès refusé':'Cette demande n\'a pas pu être vérifiée. Relancez la connexion depuis l\'application qui l\'a initiée.','Introuvable':'Cette adresse n\'existe pas ou n\'est plus valide.','Interaction refusée':'Cette autorisation a expiré ou n\'est plus valide. Relancez la connexion depuis l\'application.','Permissions refusées':'Les permissions demandées ne sont pas autorisées pour cet agent.','Origine refusée':'La demande ne provient pas de cette page. Rechargez-la puis réessayez.','Décision invalide':'Votre choix n\'a pas pu être pris en compte. Rechargez la page.','Trop de tentatives':'Par sécurité, les connexions sont suspendues quelques minutes. Réessayez plus tard.','Compte refusé':'Ce compte n\'est pas autorisé.','Service indisponible':'NOMADE ne peut pas répondre pour le moment. Réessayez dans un instant.'};

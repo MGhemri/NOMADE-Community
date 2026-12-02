@@ -70,7 +70,7 @@ export function makeLocalAdminConsole({pool,adminTokenHash,port,clock=Date.now,s
   res.end(authPage({title,body,banner:m&&!m[2]?'':bannerHtml,nonce,script}));
  }
  const out=uiOn?outUi:send;
- const uiLogin='<h2>Bienvenue sur NOMADE</h2><p class="muted sm">Connectez-vous à la console propriétaire de votre instance privée.</p><form method="post" action="/admin/login"><label>Mot de passe ou identifiant secret<input id="credential" name="credential" type="password" autocomplete="current-password" required maxlength="128"></label>'+(secure?'<label>Code de sécurité (TOTP 6 chiffres)<input name="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></label>':'')+'<button class="primary">Se connecter</button></form><p class="xs muted setup-hint">Première installation ou récupération ? Générez un lien privé à usage unique sur le serveur avec <code>sudo node scripts/nomade-setup-link.mjs</code>.</p>';
+ const uiLogin='<h2>Bienvenue sur NOMADE</h2><p class="muted sm">Connectez-vous à la console propriétaire de votre installation NOMADE.</p><form method="post" action="/admin/login"><label>Mot de passe ou identifiant secret<input id="credential" name="credential" type="password" autocomplete="current-password" required maxlength="128"></label>'+(secure?'<label>Code de sécurité (TOTP 6 chiffres)<input name="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></label>':'')+'<button class="primary">Se connecter</button></form><p class="xs muted setup-hint">Première installation ou récupération ? Générez un lien privé à usage unique sur le serveur avec <code>sudo node scripts/nomade-setup-link.mjs</code>.</p>';
  const setupPaths=['/admin/setup','/admin/setup/account','/admin/setup/totp','/admin/setup/complete'];
  async function renderLogin(res,status,prefixHtml='',extra={}){
   let body=prefixHtml+loginPage,nonce=null,script='';
@@ -91,7 +91,7 @@ export function makeLocalAdminConsole({pool,adminTokenHash,port,clock=Date.now,s
   const s=Number.isInteger(step)&&step>=1&&step<=6?step:autoStep;
   const titles=['Bienvenue','Compte','TOTP','Passkey','Récupération','Finaliser'];
   const done=[true,st.hasPassword,st.totpVerified,passkeyCount>0,true,false];
-  const bar='<ol class="wiz-bar" aria-label="Progression">'+titles.map((label,i)=>{const n=i+1;const cls=n===s?'cur':done[i]&&n<s?'done':'';return `<li class="${cls}">${n}. ${label}</li>`;}).join('')+'</ol>';
+  const bar='<ol class="wiz-bar" aria-label="Progression">'+titles.map((label,i)=>{const n=i+1;const cls=n===s?'cur':done[i]&&n<s?'done':'';return `<li class="${cls}"${n===s?' aria-current="step"':''}>${label}</li>`;}).join('')+'</ol>';
   const nav=(prev,next,nextLabel='Continuer →')=>`<div class="wiz-nav">${prev?`<a class="btn ghost" href="/admin/setup?step=${prev}">← Précédent</a>`:'<span></span>'}${next?`<a class="btn primary" href="/admin/setup?step=${next}">${nextLabel}</a>`:''}</div>`;
   let body='';
   if(s===1){
@@ -154,7 +154,11 @@ export function makeLocalAdminConsole({pool,adminTokenHash,port,clock=Date.now,s
  const loginPage=uiOn?uiLogin:secure?login.replace('</label>','</label>').replace('<button>Connexion</button>','<label>Code de sécurité<input name="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></label><button>Connexion</button>'):login;
  const server=createServer(async(req,res)=>{
   try{
-   if((secure?!acceptRequest(req):(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!==host))||req.headers.origin&&req.headers.origin!==origin||req.headers['sec-fetch-site']&& !['same-origin','none'].includes(req.headers['sec-fetch-site']))return out(res,403,'<h1>Accès refusé</h1>');
+   const externalSetup=req.method==='GET'&&req.url?.split('?',1)[0]==='/admin/setup'&&
+     ['cross-site','same-site'].includes(req.headers['sec-fetch-site']);
+   if((secure?!acceptRequest(req):(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!==host))||req.headers.origin&&req.headers.origin!==origin||req.headers['sec-fetch-site']&& !['same-origin','none'].includes(req.headers['sec-fetch-site']))return out(res,403,externalSetup?
+    '<h1>Accès refusé</h1><p class="muted sm">Copiez le lien d’amorçage et collez-le directement dans la barre d’adresse d’un navigateur ayant accès à la console propriétaire. Si le lien a expiré, générez-en un nouveau sur le serveur.</p>':
+    '<h1>Accès refusé</h1>');
    const path=req.url.split('?',1)[0];
    const allowedPaths=['/','/admin','/admin/login','/admin/logout',...setupPaths,...(passkeys?['/admin/passkeys/options','/admin/passkeys/verify','/admin/passkeys/revoke','/admin/login/passkey/options','/admin/login/passkey/verify']:[]),...(uiOn?[...UI_PATHS,...ADMIN_API_PATHS]:[])];
    if(!allowedPaths.includes(path))return out(res,404,'<h1>Introuvable</h1>');
@@ -169,7 +173,7 @@ export function makeLocalAdminConsole({pool,adminTokenHash,port,clock=Date.now,s
     if(rawToken!==null&&rawToken!==undefined){
      const newTok=randomBytes(32).toString('base64url');
      const ok=await claimSetupToken(pool,{token:rawToken,sessionToken:newTok,sessionTtl:1800,clock});
-     if(!ok)return out(res,403,'<h1>Accès refusé</h1><p class="muted sm">Ce lien d\'amorçage est invalide, expiré ou déjà utilisé.</p>');
+     if(!ok)return out(res,403,'<h1>Accès refusé</h1><p class="muted sm">Ce lien d\'amorçage est invalide, expiré ou déjà utilisé. Générez un nouveau lien sur le serveur avec <code>sudo node scripts/nomade-setup-link.mjs</code>, puis collez-le directement dans la barre d’adresse.</p>');
      res.writeHead(303,{...headers,Location:'/admin/setup','Set-Cookie':cookie(newTok,1800,secure)});return res.end();
     }
     const t=session(req,secure);

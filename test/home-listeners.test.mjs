@@ -30,9 +30,9 @@ function harness({limit = 1000} = {}) {
   return {h, calls, run};
 }
 
-test('the public listener never routes the owner console, its assets or its API', () => {
+test('the public listener never routes the owner console, its scripts or its API', () => {
   const {h, calls, run} = harness();
-  for (const p of ['/admin', '/admin/login', '/admin/logout', '/admin/ui/app.js', '/admin/ui/app.css', '/admin/api/overview', '/admin/api/note', '/admin/passkeys/options', '/admin/passkeys/verify']) {
+  for (const p of ['/admin', '/admin/login', '/admin/logout', '/admin/ui/app.js', '/admin/ui/assets/nomade-symbol.png', '/admin/api/overview', '/admin/api/note', '/admin/passkeys/options', '/admin/passkeys/verify']) {
     assert.equal(run(h.publicHandler, request(p)).status, 404, p);
   }
   assert.deepEqual(calls, []);
@@ -40,6 +40,25 @@ test('the public listener never routes the owner console, its assets or its API'
   assert.equal(run(h.publicHandler, request('/token')).status, 200);
   assert.equal(run(h.publicHandler, request('/token/introspection')).status, 404);
   assert.deepEqual(calls, ['mcp /vault/mcp', 'auth /token']);
+});
+
+test('public OAuth can download exactly the two presentation assets', () => {
+  const {h, calls, run} = harness();
+  for (const [path, type] of [
+    ['/admin/ui/app.css', 'text/css; charset=utf-8'],
+    ['/admin/ui/assets/nomade-access-logo.png', 'image/png']
+  ]) {
+    for (const method of ['GET', 'HEAD']) {
+      const served = run(h.publicHandler, request(path, {method}));
+      assert.equal(served.status, 200);
+      assert.equal(served.headers['Content-Type'], type);
+      assert.equal(served.headers['X-Content-Type-Options'], 'nosniff');
+      assert.ok(served.headers['Content-Length'] > 0);
+    }
+    assert.equal(run(h.publicHandler, request(path, {method: 'POST'})).status, 404);
+    assert.equal(run(h.publicHandler, request(path + '?unused')).status, 404);
+  }
+  assert.deepEqual(calls, []);
 });
 
 test('the private listener serves only the console, with its own origin', () => {

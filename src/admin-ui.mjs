@@ -12,11 +12,13 @@ const files=Object.freeze({
  '/admin/ui/assets/nomade-wordmark.png':['assets/nomade-wordmark.png','image/png'],
  '/admin/ui/assets/nomade-access-logo.png':['assets/nomade-access-logo.png','image/png']
 });
+export const ACCESS_UI_PATHS=Object.freeze(['/admin/ui/app.css','/admin/ui/assets/nomade-access-logo.png']);
 export const UI_PATHS=Object.freeze(Object.keys(files));
 export const ADMIN_API_PATHS=Object.freeze(['overview','projects','tree','agents','activity','system','proposals','passkeys','note','propose','revoke-agent'].map(n=>'/admin/api/'+n));
-export function loadUiAssets(dir=new URL('../ui/',import.meta.url)){
+export function loadUiAssets(dir=new URL('../ui/',import.meta.url), paths=UI_PATHS){
  const map=new Map();
- for(const [url,[file,type]] of Object.entries(files)){
+ for(const url of paths){
+  const [file,type]=files[url];
   const body=readFileSync(new URL(file,dir));
   map.set(url,Object.freeze({body,type,etag:'"'+createHash('sha256').update(body).digest('hex').slice(0,32)+'"'}));
  }
@@ -31,14 +33,15 @@ export function authPage({title='NOMADE',body,banner='',nonce=null,script=''}){
  return head(title+' — NOMADE')+'<body><div class="stage page"><main class="auth" id="main"><div class="access-logo"><img class="logo-access" src="/admin/ui/assets/nomade-access-logo.png" alt="NOMADE" width="240" height="30"><p class="access-slogan">Your memory. Your infrastructure. Any AI.</p></div><div class="access-body">'+banner+body+'</div><footer class="access-footer">NOMADE · Accès sécurisé</footer></main></div>'+(nonce&&script?'<script nonce="'+nonce+'">'+script+'</script>':'')+'</body></html>';
 }
 export function shellPage({csrf,nonce,envLabel,hasPasskeys}){
- const nav='<ul id="nav"></ul>';
- return head('NOMADE')+'<body><meta name="csrf" content="'+csrf+'"><a class="skip" href="#main">Aller au contenu</a><div class="app">'+
- '<aside class="side" id="side" aria-label="Navigation principale"><a class="brand" href="#/dashboard" aria-label="NOMADE, accueil"><img class="logo-sym" src="/admin/ui/assets/nomade-symbol.png" alt="" width="32" height="27"><span>NOMADE</span></a>'+
- '<div class="env" role="note" id="env"><span class="dot"></span><span>'+envLabel+'</span></div><nav class="nav" aria-label="Rubriques">'+nav+'</nav>'+
- '<div class="side-foot"><form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="'+csrf+'"><button class="btn ghost u30">Se déconnecter</button></form></div></aside><div class="scrim" id="scrim"></div>'+
- '<div class="main"><header class="top"><button class="btn icon ghost menu-btn" id="menu" aria-label="Ouvrir la navigation" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'+
- '<button class="search" id="open-pal" aria-label="Rechercher ou aller à (Ctrl K)"><span>Rechercher ou aller à…</span><kbd class="kbd">Ctrl K</kbd></button><div class="top-actions"><button class="btn icon ghost" id="theme" aria-label="Changer de thème"></button></div></header>'+
- '<main id="main" tabindex="-1"><div class="view" id="view"></div></main></div></div>'+
+ return head('NOMADE')+'<body><meta name="csrf" content="'+csrf+'"><a class="skip" href="#main">Aller au contenu</a><div class="desktop">'+
+ '<header class="top desktop-bar"><a class="brand" href="#/" aria-label="Bureau NOMADE"><img class="desktop-logo" src="/admin/ui/assets/nomade-access-logo.png" alt="NOMADE" width="120" height="15"></a>'+
+ '<div class="env" role="note" id="env"><span class="dot"></span><span>'+envLabel+'</span></div>'+
+ '<div class="top-actions"><button class="btn icon ghost" id="open-pal" aria-label="Rechercher ou aller à (Ctrl K)" title="Rechercher (Ctrl K)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></button>'+
+ '<button class="btn icon ghost" id="theme" aria-label="Changer de thème"></button>'+
+ '<form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="'+csrf+'"><button class="btn ghost desktop-logout" aria-label="Se déconnecter" title="Se déconnecter"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 4H5v16h6m3-4 4-4-4-4m4 4H9"/></svg></button></form></div></header>'+
+ '<nav class="desktop-launcher" id="launcher" aria-label="Applications"><ul id="apps"></ul></nav>'+
+ '<main id="main" class="desktop-window" tabindex="-1" aria-labelledby="window-title" hidden><div class="window-bar"><strong id="window-title"></strong><div class="window-actions"><a class="btn icon ghost" href="#/" id="show-desktop" title="Afficher le bureau" aria-label="Afficher le bureau">−</a><button class="btn icon ghost" id="resize-window" aria-label="Agrandir la fenêtre" aria-pressed="false" title="Agrandir la fenêtre">□</button></div></div><div class="view" id="view"></div></main>'+
+ '<nav class="desktop-dock" aria-label="Dock"><ul id="nav"></ul></nav></div>'+
  '<dialog id="pal" class="pal" aria-label="Palette de commandes"><input id="pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" placeholder="Aller à une rubrique ou une note…" autocomplete="off"><ul id="pal-list" role="listbox"></ul></dialog>'+
  '<div class="toast-wrap" id="toasts" aria-live="polite"></div>'+
  (hasPasskeys?'<script nonce="'+nonce+'">window.nomadeBindPasskeys=()=>{'+passkeyClientScript+'};</script>':'')+

@@ -149,7 +149,7 @@ export async function enablePublic(target, {run: exec = run, confirm, check, pro
     await sleep(5000);
   }
   if (last.state === 'public') {
-    log(t(`\n[OK] Accès public vérifié depuis Internet : tous les points répondent comme attendu.\n     Ouvrez https://${host}\n`, `\n[OK] Public access verified from the Internet: every endpoint answers as expected.\n     Open https://${host}\n`));
+    log(t(`\n[OK] Accès public vérifié depuis Internet : tous les points répondent comme attendu.\n     Certains réseaux ou services peuvent encore attendre la propagation DNS. Réessayez après quelques minutes si l’adresse ne se résout pas.\n     Ouvrez https://${host}\n`, `\n[OK] Public access verified from the Internet: every endpoint answers as expected.\n     Some networks or services may still be waiting for DNS propagation. Retry in a few minutes if the address does not resolve.\n     Open https://${host}\n`));
     return {ok: true, state: 'public', verified: true, checks: last.checks};
   }
   if (last.state === 'propagating') {

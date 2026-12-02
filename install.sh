@@ -9,12 +9,17 @@ step() { printf '\n==> %s\n' "$*"; }
 client_handoff=0
 rpi_connect=0
 public_console=1
+chatgpt_args=()
 for arg in "$@"; do
   case "$arg" in
     --client-handoff) client_handoff=1;;
     --rpi-connect) rpi_connect=1;;
     --private) public_console=0;;
-    *) die 'Usage: sudo bash install.sh [--client-handoff] [--rpi-connect] [--private]';;
+    --chatgpt-callback=*)
+      callback=${arg#*=}
+      [[ $callback =~ ^https://chatgpt\.com/(connector_platform_oauth_redirect|connector/oauth/[A-Za-z0-9_-]{1,128})$ ]] || die 'Supply the exact supported callback shown by ChatGPT'
+      chatgpt_args=(--chatgpt-callback "$callback");;
+    *) die 'Usage: sudo bash install.sh [--client-handoff] [--rpi-connect] [--private] [--chatgpt-callback=URL]';;
   esac
 done
 set --
@@ -221,7 +226,7 @@ npm ci --omit=dev --ignore-scripts
 # npm was invoked with a restrictive umask; allow the unprivileged service to read runtime dependencies.
 chmod -R a+rX,go-w node_modules
 install -d -m 0700 /etc/nomade
-node scripts/nomade-init.mjs --config-dir /etc/nomade --origin "https://$host" --claude --antigravity
+node scripts/nomade-init.mjs --config-dir /etc/nomade --origin "https://$host" --claude --antigravity "${chatgpt_args[@]}"
 # Reuse the same migration list as the standard migration tool; use root's local
 # Unix socket rather than placing an administrator password in shell arguments.
 node --input-type=module <<'NODE'
@@ -299,6 +304,11 @@ fi
 step 'Owner onboarding (private link, never share it)'
 printf 'The NOMADE server is installed and verified locally.\n'
 printf 'Claude and Antigravity are enabled as readers (consent is asked at their first connection). Publication and backup scheduling are not enabled automatically.\n'
+if [[ ${#chatgpt_args[@]} == 0 ]]; then
+  printf 'Before connecting from ChatGPT, enroll the reader using the exact callback shown by ChatGPT and restart NOMADE. See docs/guide/connecter-une-ia.md.\n'
+else
+  printf 'The ChatGPT reader is configured. The owner will be asked for consent on the first connection.\n'
+fi
 if [[ $client_handoff == 1 ]]; then
   node scripts/nomade-setup-link.mjs --client-handoff
   cleanup
@@ -327,15 +337,17 @@ else
     fi
   fi
   # BEGIN BROWSER ACCESS CHECK
+  setup_access=()
+  if [[ ${public_ok:-0} == 1 ]]; then setup_access=(--funnel); fi
   while true; do
     printf 'Can you open the NOMADE page on your browser device? [y=Yes / n=Not yet / q=Finish later]\n'
     read -r browser_ready
     case "$browser_ready" in
       y|Y) 
         if [[ $rpi_connect == 1 ]]; then
-          node scripts/nomade-setup-link.mjs --rpi-connect
+          node scripts/nomade-setup-link.mjs --rpi-connect "${setup_access[@]}"
         else
-          node scripts/nomade-setup-link.mjs
+          node scripts/nomade-setup-link.mjs "${setup_access[@]}"
         fi
         break;;
       q|Q)

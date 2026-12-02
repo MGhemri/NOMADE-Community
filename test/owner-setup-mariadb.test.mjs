@@ -91,10 +91,15 @@ test('first-run owner setup: single-use, concurrent claims, expiration, restart 
   // 3. Expired token refused
   const exp = await issueSetupToken(pool, {ttlSeconds: 60, clock});
   nowMs += 65_000;
-  assert.equal((await req('/admin/setup?token=' + exp.token)).status, 403);
+  const expired = await req('/admin/setup?token=' + exp.token);
+  assert.equal(expired.status, 403);
+  assert.match(await expired.text(), /expiré ou déjà utilisé/);
 
   // 4. Concurrent claims with a valid token: EXACTLY ONE wins
   const fresh = await issueSetupToken(pool, {ttlSeconds: 1800, clock});
+  const external = await req('/admin/setup?token=' + fresh.token, {headers: {'Sec-Fetch-Site': 'cross-site'}});
+  assert.equal(external.status, 403);
+  assert.match(await external.text(), /barre d’adresse/);
   const [c1, c2] = await Promise.all([
     req('/admin/setup?token=' + fresh.token),
     req('/admin/setup?token=' + fresh.token)

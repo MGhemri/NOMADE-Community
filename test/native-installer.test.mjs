@@ -96,6 +96,10 @@ test('installer accepts combined options and keeps the private mode explicit',()
  }
  const bad=spawnSync('bash',[installer,'--private','--nope'],{encoding:'utf8'});
  assert.match(bad.stderr,/Usage: sudo bash install.sh \[--client-handoff\] \[--rpi-connect\] \[--private\]/);
+ const callback=spawnSync('bash',[installer,'--chatgpt-callback=https://chatgpt.com/connector_platform_oauth_redirect'],{encoding:'utf8'});
+ assert.match(callback.stderr,/Run with sudo bash install.sh|An interactive terminal is required/);
+ const rejected=spawnSync('bash',[installer,'--chatgpt-callback=https://example.invalid/callback'],{encoding:'utf8'});
+ assert.match(rejected.stderr,/exact supported callback/);
 });
 
 test('public access is optional, never fatal, and never claims "private" when an exposure may remain',()=>{
@@ -124,4 +128,7 @@ test('public browser troubleshooting does not tell the owner to install Tailscal
  assert.equal(result.status,0,result.stderr);
  assert.match(result.stdout,/nomade-public\.mjs status/);
  assert.doesNotMatch(result.stdout,/admin\/acls|TOKEN_ISSUED/);
+ const ready=spawnSync('bash',['-c',mock],{encoding:'utf8',input:'y\n'});
+ assert.equal(ready.status,0,ready.stderr);
+ assert.match(ready.stdout,/TOKEN_ISSUED scripts\/nomade-setup-link.mjs --funnel/);
 });
