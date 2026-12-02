@@ -11,7 +11,7 @@ export const HOME_PROPOSER_CLIENT = 'nomade-home-chatgpt-proposer';
 // Agent ids are live bindings of the identity profile chosen at startup (AUD-13); clients never change.
 import {HOME_PROPOSER_AGENT, HOME_PROPOSERS} from './home-agent-ids.mjs';
 export {HOME_PROPOSER_AGENT, HOME_PROPOSERS};
-export const HOME_PROPOSE_TOOLS = Object.freeze(['vault_propose_note', 'vault_list_proposals', 'vault_get_proposal']);
+export const HOME_PROPOSE_TOOLS = Object.freeze(['vault_propose_note', 'vault_list_proposals', 'vault_get_proposal', 'vault_submit_report']);
 const KEYS = ['enabled', 'store', 'documentaryConsent', 'policyVersion', 'maxDrafts'];
 const OPTIONAL = ['identities', 'projectInitIdentities'];
 const digest = /^[a-f0-9]{64}$/;

@@ -25,7 +25,9 @@ const projectInitSpec = Object.freeze({
 // A receipt applies only when its agent is the draft's author (same authenticated identity).
 export function withReceipt(item, receipts) {
   const r = receipts?.get(item?.proposal_id);
-  return r && r.agent === item.author_agent ? {...item, status: r.state} : item;
+  if (!item || typeof item !== 'object' || !item.proposal_id) return item;
+  if (r && r.agent === item.author_agent) return {...item, status: r.state, receipt_attested: true, ...(r.state === 'held' ? {owner_action: 'review_proposal'} : {})};
+  return {...item, receipt_attested: false, status_detail: receipts ? 'no_attested_receipt_in_served_generation' : 'receipt_index_unavailable'};
 }
 
 export function openHomeProposeGateway({profile, pool, encryptionKey, reader, authenticateRequest, authorization, generationConsent, projectMap, receipts = () => null}) {
@@ -71,7 +73,6 @@ export function openHomeProposeGateway({profile, pool, encryptionKey, reader, au
         }
         const result = await journal.call(bound, name, args, {beforeCreate});
         const known = receipts();
-        if (!known) return result;
         if (Array.isArray(result?.proposals)) return {...result, proposals: result.proposals.map(p => withReceipt(p, known))};
         if (result?.proposal) return {...result, proposal: withReceipt(result.proposal, known)};
         return withReceipt(result, known);

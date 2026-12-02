@@ -167,7 +167,7 @@ test('Home proposals on MariaDB (OAuth, isolation, pagination, concurrency, repl
    assert.equal((await mcp(readPath,chatProp.data.access_token,1,'tools/list',{})).status,401);
    assert.equal((await mcp(proposalPath,chatRead.data.access_token,2,'tools/list',{})).status,401);
    const propTools=JSON.parse((await mcp(proposalPath,chatProp.data.access_token,3,'tools/list',{})).text).result.tools.map(t=>t.name).sort();
-   assert.deepEqual(propTools,['vault_get_proposal','vault_list_proposals','vault_propose_note']);
+   assert.deepEqual(propTools,['vault_get_proposal','vault_list_proposals','vault_propose_note', 'vault_submit_report']);
    const readTools=JSON.parse((await mcp(readPath,chatRead.data.access_token,4,'tools/list',{})).text).result.tools.map(t=>t.name).sort();
    assert.deepEqual(readTools,['vault_bootstrap_memory','vault_list_notes','vault_read_note','vault_search']);
 

@@ -63,11 +63,29 @@ async function assertPrivateIndex(directory, file, {mayBeMissing = false} = {}) 
   }
 }
 
+// Home's direct N3 response avoids a top-level content property, which some MCP
+// adapters interpret as transport content instead of application data. Keep the
+// legacy flat representation available to existing SDK consumers. Resume is unchanged.
+function wrapSection(result, budget) {
+  if (result.kind !== 'section') return result;
+  const out = {section: {...result, tokens: {...result.tokens, budget, tokens: 0}}};
+  for (let i = 0; i < 8; i++) {
+    const count = mcpSize(out, 'text-only');
+    if (count === out.section.tokens.tokens) return out;
+    out.section.tokens.tokens = count;
+  }
+  throw problem(500, 'N3 budget accounting error');
+}
+
 function budgeted(context, selectProject) {
   const toolSpecs = {...context.toolSpecs};
   for (const [name, spec] of Object.entries(contextSpecs)) {
     toolSpecs[name] = {...spec, description: spec.description + ' ' + budgetHelp,
       properties: {...spec.properties, spent:{type:'integer'}}};
+    if (name === 'project_read_section') {
+      toolSpecs[name].description += ' Home returns {section:{...}} by default; format=flat preserves the legacy response.';
+      toolSpecs[name].properties.format = {type:'string', enum:['envelope','flat']};
+    }
   }
   return {
     toolSpecs: Object.freeze(toolSpecs),
@@ -83,10 +101,22 @@ function budgeted(context, selectProject) {
             !Number.isSafeInteger(spent) || spent < 0 || spent >= budget) {
           throw problem(400, 'Invalid cumulative Context budget or spent amount');
         }
+        let envelope = false;
+        if (name === 'project_read_section') {
+          const format = rest.format ?? 'envelope';
+          if (format !== 'envelope' && format !== 'flat') throw problem(400, 'Invalid section response format');
+          envelope = format === 'envelope';
+          delete rest.format;
+        }
         selectProject(actor, rest.project_id);
-        const result = await context.memory.call(actor, name, name === 'project_resume'
+        // Reserve a small fixed margin for JSON framing and the updated token counter.
+        const available = budget - spent;
+        const innerBudget = available - (envelope ? 16 : 0);
+        if (innerBudget < 1) throw problem(413, 'Budget below section envelope size');
+        const inner = await context.memory.call(actor, name, name === 'project_resume'
           ? {...rest, budget, spent}
-          : {...rest, budget:budget - spent});
+          : {...rest, budget:innerBudget});
+        const result = envelope ? wrapSection(inner, available) : inner;
         if (mcpSize(result, 'text-only') + spent > budget) throw problem(413, 'Cumulative Context budget exceeded');
         return result;
       }

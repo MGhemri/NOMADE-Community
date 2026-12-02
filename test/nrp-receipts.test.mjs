@@ -44,4 +44,9 @@ test('a receipt is shown only on the author\'s own draft; otherwise the draft st
   assert.equal(withReceipt(draft(pid(2), A), receipts).status, 'draft', 'a receipt of another agent never applies');
   assert.equal(withReceipt(draft(pid(9), A), receipts).status, 'draft', 'not yet decided by a served generation');
   assert.equal(withReceipt(draft(pid(1), A), null).status, 'draft');
+  assert.equal(withReceipt(draft(pid(1), A), receipts).receipt_attested, true);
+  assert.equal(withReceipt(draft(pid(2), A), receipts).receipt_attested, false);
+  assert.equal(withReceipt(draft(pid(9), A), receipts).status_detail, 'no_attested_receipt_in_served_generation');
+  assert.equal(withReceipt(draft(pid(1), A), null).status_detail, 'receipt_index_unavailable');
+  assert.equal(withReceipt(draft(pid(1), A), new Map([[pid(1), {agent: A, state: 'held'}]])).owner_action, 'review_proposal');
 });
