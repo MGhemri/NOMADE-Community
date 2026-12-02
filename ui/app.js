@@ -321,8 +321,8 @@ V.agents=async el=>{
   finally{if(location.hash==="#/agents")render();}
  });
  $$("[data-copy]",el).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast(uiText("Copied","Copié"));}catch{toast(uiText("Could not copy. Select the text manually.","Copie impossible. Sélectionnez le texte manuellement."),true);}});
- $("[data-chatgpt-config]",el)?.addEventListener("click",event=>{
-  const config=JSON.stringify(JSON.parse(event.currentTarget.dataset.chatgptConfig),null,2);
+ $$("[data-chatgpt-config]",el).forEach(button=>button.onclick=()=>{
+  const config=JSON.stringify(JSON.parse(button.dataset.chatgptConfig),null,2);
   const url=URL.createObjectURL(new Blob([config+"\n"],{type:"application/json"}));
   const link=document.createElement("a");
   link.href=url;link.download="nomade-chatgpt.json";document.body.append(link);link.click();link.remove();

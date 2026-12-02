@@ -45,3 +45,14 @@ test('unavailable API is not displayed as disconnected',async()=>{
  assert.match(html,/profils ne sont pas disponibles/);
  assert.doesNotMatch(html,/Non configuré/);
 });
+test('ChatGPT setup exports the configured unified profile without credentials',async()=>{
+ const reader=profile('nomade-home-chatgpt');
+ const unified=profile('nomade-home-chatgpt-memory',{scopes:[{scope:'mcp:read'},{scope:'mcp:propose'}],credential:'private-fixture'});
+ const html=await view({available:true,agents:[reader,unified]})();
+ const encoded=html.match(/data-chatgpt-config="([^"]+)"/)[1];
+ const config=JSON.parse(encoded.replaceAll('&quot;','"'));
+ assert.equal(config.serverUrl,unified.mcp_url);
+ assert.equal(config.oauth.clientId,unified.client_id);
+ assert.deepEqual(config.oauth.scopes,['mcp:read','mcp:propose']);
+ assert.doesNotMatch(encoded,/private-fixture/);
+});
