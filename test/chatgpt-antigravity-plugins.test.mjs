@@ -4,10 +4,11 @@ import {createServer} from 'node:http';
 import {mkdtemp, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {installAntigravity} from '../plugins/antigravity/scripts/install.mjs';
 
-const root = new URL('..', import.meta.url).pathname;
-const read = path => readFile(join(root, path), 'utf8');
+const root = fileURLToPath(new URL('..', import.meta.url));
+const read = async path => (await readFile(join(root, path), 'utf8')).replace(/\r\n/g, '\n');
 
 const listen = () => new Promise(resolve => {
   const server = createServer((req, res) => {
@@ -38,7 +39,7 @@ test('antigravity install writes the MCP entry and the skill, keeping other serv
     assert.deepEqual(config.mcpServers.nomade_read, {serverUrl: origin + '/vault/mcp', oauth: {clientId: 'nomade-home-antigravity'}});
     assert.deepEqual(config.mcpServers.other, {command: 'x'});
     assert.ok(JSON.parse(await readFile(result.configPath + '.bak', 'utf8')).mcpServers.other);
-    assert.match(await readFile(join(result.skillDir, 'SKILL.md'), 'utf8'), /^---\nname: nomade-memory\n/);
+    assert.match(await readFile(join(result.skillDir, 'SKILL.md'), 'utf8'), /^---\r?\nname: nomade-memory\r?\n/);
     assert.equal((await installAntigravity(origin, {home})).ok, true, 'idempotent');
   } finally { server.close(); }
 });
