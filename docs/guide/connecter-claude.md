@@ -23,7 +23,7 @@ Puis `/nomade-home:connect` vérifie l'adresse et affiche les valeurs à saisir,
 
 ## Sans plugin (mobile, Projets)
 
-Collez le bloc de [`plugins/nomade-home/INSTRUCTIONS.md`](../../plugins/nomade-home/INSTRUCTIONS.md) dans les instructions de votre Projet ou dans vos préférences.
+Collez le bloc de [`plugins/claude/INSTRUCTIONS.md`](../../plugins/claude/INSTRUCTIONS.md) dans les instructions de votre Projet ou dans vos préférences.
 
 ## Expert
 
@@ -35,10 +35,10 @@ Collez le bloc de [`plugins/nomade-home/INSTRUCTIONS.md`](../../plugins/nomade-h
 | Retour | `https://claude.ai/api/mcp/auth_callback` |
 | Scope lecture | `mcp:read` |
 
-Vérification rapide de l'adresse : `node plugins/nomade-home/scripts/check-instance.mjs https://votre-hôte`.
+Vérification rapide de l'adresse : `node plugins/claude/scripts/check-instance.mjs https://votre-hôte`.
 
 En cas de problème, voir le [dépannage](depannage.md) et [Connecter une IA](connecter-une-ia.md).
 
 ## English
 
-Add NOMADE **once to your Claude account** (Settings, Connectors, custom connector) and every Claude app shares the same memory. Use the values in the Expert table: URL `https://your-host/vault/mcp`, OAuth client ID `nomade-home-claude`, no client secret. Reading and depositing are separate grants. Adding the server only through the Claude Code command line cannot sign in before NOMADE V1.1. The optional plugin (`/plugin marketplace add nomade-project/NOMADE-Community`) adds `/nomade-home:connect`, `/nomade-home:status`, `/nomade-home:resume` and the memory-first behaviour; plain chats can paste `plugins/nomade-home/INSTRUCTIONS.md`.
+Add NOMADE **once to your Claude account** (Settings, Connectors, custom connector) and every Claude app shares the same memory. Use the values in the Expert table: URL `https://your-host/vault/mcp`, OAuth client ID `nomade-home-claude`, no client secret. Reading and depositing are separate grants. Adding the server only through the Claude Code command line cannot sign in before NOMADE V1.1. The optional plugin (`/plugin marketplace add nomade-project/NOMADE-Community`) adds `/nomade-home:connect`, `/nomade-home:status`, `/nomade-home:resume` and the memory-first behaviour; plain chats can paste `plugins/claude/INSTRUCTIONS.md`.

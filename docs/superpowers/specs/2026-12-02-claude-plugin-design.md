@@ -35,7 +35,7 @@ Loopback callbacks (RFC 8252) are V1.1 roadmap. Consequences:
 3. **Account-level connector + plugin for behaviour and guided setup (chosen).**
 
 ## Design
-Folder `plugins/nomade-home/` (Claude Code and Cowork plugin format) plus a root
+Folder `plugins/claude/` (Claude Code and Cowork plugin format) plus a root
 `.claude-plugin/marketplace.json` so it installs with
 `/plugin marketplace add nomade-project/NOMADE-Community`.
 
@@ -53,7 +53,7 @@ Folder `plugins/nomade-home/` (Claude Code and Cowork plugin format) plus a root
   following the user's language.
 - `docs/guide/connecter-claude.md` (FR, with EN summary): one page for novice
   (screenshots-free numbered steps per app) and an "Expert" box with raw values.
-- `plugins/nomade-home/INSTRUCTIONS.md`: copy-paste block for plain Claude chats and
+- `plugins/claude/INSTRUCTIONS.md`: copy-paste block for plain Claude chats and
   Projects where plugins are unavailable (mobile).
 - Tests: `node --test` structure test (manifest valid, skill front-matter,
   marketplace points to the plugin, no secrets, bilingual headings present).

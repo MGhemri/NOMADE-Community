@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {checkInstance, normalizeInstance} from '../plugins/nomade-home/scripts/check-instance.mjs';
+import {checkInstance, normalizeInstance} from '../plugins/claude/scripts/check-instance.mjs';
 
 const listen = handler => new Promise(resolve => {
   const server = createServer(handler);
