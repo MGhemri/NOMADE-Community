@@ -92,7 +92,7 @@ test('Home owner authentication on MariaDB: client isolation, refresh, attempt l
    const claude=enableClaude?claudeClient:null;
    const refresh=parseHomeSessionRefresh(sessionRefresh,{chatgpt:cloud,claude});
    const passkeys=passkeysEnabled?makeOwnerPasskeys({pool,rpID:host,origin}):null;
-   const auth=makeLocalAuthorization({...baseAuth,passkeys,homeSessionRefresh:refresh,
+   const auth=makeLocalAuthorization({...baseAuth,ui:true,passkeys,homeSessionRefresh:refresh,
     ...(claude?{homeClaudeClient:claude,homeClaudeConsent:'c'.repeat(64)}:{})});
    const readers=new Map([[cloud.clientId,{id:'nomade-chatgpt-reader',scopes:['mcp:read']}]]);
    if(claude)readers.set(claude.clientId,{id:'nomade-claude-reader',scopes:['mcp:read']});
@@ -113,8 +113,8 @@ test('Home owner authentication on MariaDB: client isolation, refresh, attempt l
    privatePorts.set(port,await listen(handlers.adminHandler));
    return port;
   }
-  const send=(port,path,{method='GET',headers={},body=null}={})=>new Promise((resolve,reject)=>{
-   const isAdmin=path.startsWith('/admin');
+  const send=(port,path,{method='GET',headers={},body=null,onPublic=false}={})=>new Promise((resolve,reject)=>{
+   const isAdmin=!onPublic&&path.startsWith('/admin');
    if(isAdmin&&headers.Origin===origin)headers={...headers,Origin:adminIdentity.origin};
    const req=http.request({host:'127.0.0.1',port:isAdmin?privatePorts.get(port):port,path,method,headers:{Host:isAdmin?adminIdentity.host:host,Connection:'close',...headers}},res=>{const c=[];res.on('data',x=>c.push(x));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,text:Buffer.concat(c).toString('utf8')}));});
    req.on('error',reject);if(body!==null)req.write(body);req.end();
@@ -141,7 +141,7 @@ test('Home owner authentication on MariaDB: client isolation, refresh, attempt l
    const g1=await send(port,loginPath,{headers:{Cookie:cookies(jar)}});
    let next;
    if(login==='passkey'){
-    assert.match(g1.text,/Se connecter avec une passkey/);
+    assert.match(g1.text,/Sign in with a passkey/);
     const csp=g1.headers['content-security-policy'];assert.match(csp,/script-src 'nonce-[A-Za-z0-9_-]+'/);assert.doesNotMatch(csp,/unsafe-eval|script-src[^;]*unsafe-inline/);
     const token=g1.text.match(/data-csrf="([a-f0-9]{64})"/)[1];
     const o=await send(port,loginPath+'/passkey/options',jsonPost(jar,token,{}));
@@ -160,6 +160,8 @@ test('Home owner authentication on MariaDB: client isolation, refresh, attempt l
    assert.ok(consentPath.startsWith('/interaction/'));
    const g2=await send(port,consentPath,{headers:{Cookie:cookies(jar)}});
    assert.ok(g2.text.includes(clientId));
+   assert.match(g2.headers['content-security-policy'],/style-src 'self'; img-src 'self'/);
+   assert.match(g2.text,/nomade-access-logo\.png/);
    assert.doesNotMatch(g2.text,/name="credential"/,'recent owner login: consent must not ask the secret again');
    if(expectConsentText)assert.match(g2.text,expectConsentText);
    const p2=await send(port,consentPath,form(jar,{csrf:csrfOf(g2.text),decision:'allow'}));
@@ -178,6 +180,15 @@ test('Home owner authentication on MariaDB: client isolation, refresh, attempt l
 
   // === 1. Claude client is opt-in: unknown unless enableClaude ===
   const offPort=await start({});
+  const unregisteredQuery=new URLSearchParams({client_id:'unregistered-fixture',redirect_uri:cloud.redirectUri,response_type:'code',state:'fictional-state-marker'});
+  const unregistered=await send(offPort,'/auth?'+unregisteredQuery);
+  assert.equal(unregistered.status,400);
+  assert.match(unregistered.text,/invalid_client/);
+  assert.match(unregistered.text,/nomade-access-logo\.png/);
+  assert.doesNotMatch(unregistered.text,/fictional-state-marker/);
+  assert.equal((await send(offPort,'/admin/ui/app.css',{onPublic:true})).status,200);
+  assert.equal((await send(offPort,'/admin/ui/assets/nomade-access-logo.png',{onPublic:true})).headers['content-type'],'image/png');
+  assert.equal((await send(offPort,'/admin/api/overview',{onPublic:true})).status,404);
   const off=await authorize(offPort,{clientId:'nomade-home-claude',redirectUri:claudeRedir,scope:'mcp:read'});
   assert.equal(off.stage,'start');assert.notEqual(off.status,303);
 
@@ -234,7 +245,7 @@ test('Home owner authentication on MariaDB: client isolation, refresh, attempt l
   // === 4. Per-client refresh policy for Claude (explicit offline_access and consent) ===
   const policy={claude:{chainSeconds:30*86400,idleSeconds:7*86400}};
   const rPort=await start({enableClaude:true,sessionRefresh:policy});
-  const t1=await authorize(rPort,{clientId:'nomade-home-claude',redirectUri:claudeRedir,scope:'openid offline_access mcp:read',prompt:'consent',expectConsentText:/limité à 30 jours, interrompu après 7 jours sans usage/});
+  const t1=await authorize(rPort,{clientId:'nomade-home-claude',redirectUri:claudeRedir,scope:'openid offline_access mcp:read',prompt:'consent',expectConsentText:/renewal is limited to 30 days, ending after 7 days of inactivity/});
   assert.equal(t1.status,200);assert.ok(t1.data.refresh_token);
   const ttlRows=await pool.query("SELECT expires_at FROM aimh_oidc_store WHERE kind='RefreshToken' ORDER BY expires_at DESC LIMIT 1");
   const ttl=Number(ttlRows[0].expires_at)-Math.floor(Date.now()/1000);

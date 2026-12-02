@@ -1,0 +1,11 @@
+{
+  "name": "nomade",
+  "owner": {"name": "NOMADE Project"},
+  "plugins": [
+    {
+      "name": "nomade-home",
+      "source": "./plugins/claude",
+      "description": "NOMADE Home: connect Claude to your NOMADE shared memory. / Connectez Claude à votre mémoire commune NOMADE."
+    }
+  ]
+}

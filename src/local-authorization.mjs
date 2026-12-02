@@ -1,10 +1,11 @@
+import {uiText,withUiLanguage} from './ui-language.mjs';
 import {createServer} from 'node:http';
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import Provider,{errors} from 'oidc-provider';
 import {createOidcAdapter} from './oidc-adapter.mjs';
 import {reserveOwnerAttempt,refundOwnerAttempt} from './owner-attempts.mjs';
 import {passkeyClientScript} from './owner-passkeys.mjs';
-import {authPage} from './admin-ui.mjs';
+import {authPage,UI_CSP} from './admin-ui.mjs';
 import {makeInternalIntrospector} from './internal-introspection.mjs';
 import {missionClients} from './mission-clients.mjs';
 import {vaultClients} from './vault-clients.mjs';
@@ -23,7 +24,7 @@ const baseHeaders={'Cache-Control':'no-store','X-Frame-Options':'DENY','X-Conten
 function send(res,status,html,csp="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",script=null,documentary=false){
  res.writeHead(status,{...baseHeaders,'Content-Security-Policy':csp,'Content-Type':'text/html; charset=utf-8'});
  const label=documentary?'NOMADE HOME - MÉMOIRE DOCUMENTAIRE':'TEST LOCAL - DONNÉES FICTIVES';
- res.end('<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NOMADE - Autorisation</title><style>body{font:16px system-ui;background:#101826;color:#eef2f7;margin:40px auto;padding:20px;max-width:540px}form{background:#1b283a;padding:24px;border-radius:12px}input,button{font:inherit;padding:12px;margin:8px 0;border-radius:6px}input{width:90%}button{cursor:pointer}</style><main><small>'+label+'</small>'+html+'</main>'+(script?'<script nonce="'+script.nonce+'">'+script.code+'</script>':'')+'</html>');
+ res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NOMADE - ${uiText("Authorization","Autorisation")}</title><style>body{font:16px system-ui;background:#101826;color:#eef2f7;margin:40px auto;padding:20px;max-width:540px}form{background:#1b283a;padding:24px;border-radius:12px}input,button{font:inherit;padding:12px;margin:8px 0;border-radius:6px}input{width:90%}button{cursor:pointer}</style><main><small>`+label+'</small>'+html+'</main>'+(script?'<script nonce="'+script.nonce+'">'+script.code+'</script>':'')+'</html>');
 }
 async function readForm(req){
  if(!/^application\/x-www-form-urlencoded(?:;.*)?$/i.test(req.headers['content-type']||''))throw Error('Invalid form');
@@ -192,6 +193,15 @@ const documentPolicy=cid=>proposers.has(cid)?consentNow(proposers.get(cid).conse
  const clientPolicy=(_ctx,client,t)=>client.clientId===introspectionClientId&&clients.has(t.clientId)&&t.aud===resourceFor(t.clientId);
  const allowedPolicy=documentConsentStore?async(ctx,client,t)=>clientPolicy(ctx,client,t)&&await hasDocumentConsent(t.grantId,t.clientId):clientPolicy;
  const provider=new Provider(issuer,{
+  ...(ui?{renderError:async(ctx,out)=>{
+   const invalidClient=out.error==='invalid_client';
+   const message=invalidClient
+    ? uiText("Ask the owner to enable this client with the exact callback URL, then restart the connection from your app.","Demandez au propriétaire d’activer ce client avec l’adresse de retour exacte, puis relancez la connexion depuis votre application.")
+    : uiText("Restart the connection from the app that initiated it.","Relancez la connexion depuis l’application qui l’a initiée.");
+   ctx.type='html';
+   ctx.set({...baseHeaders,'Content-Security-Policy':UI_CSP});
+   ctx.body=authPage({title:uiText("Authorization unavailable","Autorisation indisponible"),body:`<h1>${uiText("Authorization unavailable","Autorisation indisponible")}</h1><p>`+message+'</p><span class="err-code">'+esc(out.error)+'</span>'});
+  }}:{}),
   adapter:Adapter,jwks,
   clients:[
    ...[...clients.values()].map(c=>({client_id:c.clientId,redirect_uris:[c.redirectUri],response_types:['code'],grant_types:offlineAllowed(c)?['authorization_code','refresh_token']:['authorization_code'],token_endpoint_auth_method:'none'})),
@@ -243,7 +253,7 @@ if(!grant||grant.isExpired||grant.clientId!==cid||!await hasDocumentConsent(gran
  const callbackHandler=provider.callback();
  const csrf=(uid,prompt,id)=>createHmac('sha256',csrfKey).update(JSON.stringify([uid,prompt,id])).digest('hex');
  const days=n=>Math.max(1,Math.round(n/86400));
- const offlineText=c=>{const p=refreshPolicy.get(c.clientId);return p.chainSeconds===REFRESH_CHAIN_SECONDS&&p.idleSeconds===REFRESH_CHAIN_SECONDS?' — renouvellement de la lecture sans nouvelle connexion, limité à 24 h':' — renouvellement de la lecture sans nouvelle connexion, limité à '+days(p.chainSeconds)+' jours, interrompu après '+days(p.idleSeconds)+' jours sans usage';};
+ const offlineText=c=>{const p=refreshPolicy.get(c.clientId);return p.chainSeconds===REFRESH_CHAIN_SECONDS&&p.idleSeconds===REFRESH_CHAIN_SECONDS?` — ${uiText("read access can renew without signing in again, for up to 24 hours","renouvellement de la lecture sans nouvelle connexion, limité à 24 h")}`:uiText(" — renewal is limited to "," — renouvellement de la lecture sans nouvelle connexion, limité à ")+days(p.chainSeconds)+` ${uiText("days, ending after","jours, interrompu après")} `+days(p.idleSeconds)+` ${uiText("days of inactivity","jours sans usage")}`;};
  // A consent right after an owner sign-in in the same provider session does
  // not ask for the secret again. CSRF, Origin and Sec-Fetch-Site still apply.
  async function recentLogin(d){
@@ -253,56 +263,55 @@ if(!grant||grant.isExpired||grant.clientId!==cid||!await hasDocumentConsent(gran
   return !!sess&&sess.accountId===account&&Number.isSafeInteger(sess.loginTs)&&sess.loginTs<=t&&t-sess.loginTs<=consentReauthSeconds;
  }
 
- // New visual shell, opt-in (assets are served by the admin console). Same
+ // New visual shell, opt-in (same-origin access assets). Same
  // CSP rules, same forms and field names; only the template and copy change.
- const SCOPE_TEXT={'mcp:read':'Lire les notes approuvées','mcp:write':'Écrire (bac à sable uniquement)','mcp:handoff':'Relayer des missions entre agents','mcp:propose':'Déposer des brouillons privés','openid':'Vous identifier','offline_access':'Rester connecté sans vous redemander'};
- const ERR_COPY={'Accès refusé':'Cette demande n\'a pas pu être vérifiée. Relancez la connexion depuis l\'application qui l\'a initiée.','Introuvable':'Cette adresse n\'existe pas ou n\'est plus valide.','Interaction refusée':'Cette autorisation a expiré ou n\'est plus valide. Relancez la connexion depuis l\'application.','Permissions refusées':'Les permissions demandées ne sont pas autorisées pour cet agent.','Origine refusée':'La demande ne provient pas de cette page. Rechargez-la puis réessayez.','Décision invalide':'Votre choix n\'a pas pu être pris en compte. Rechargez la page.','Trop de tentatives':'Par sécurité, les connexions sont suspendues quelques minutes. Réessayez plus tard.','Compte refusé':'Ce compte n\'est pas autorisé.','Service indisponible':'NOMADE ne peut pas répondre pour le moment. Réessayez dans un instant.'};
+ const SCOPE_TEXT=()=>({'mcp:read':uiText("Read approved notes","Lire les notes approuvées"),'mcp:write':uiText("Write (sandbox only)","Écrire (bac à sable uniquement)"),'mcp:handoff':uiText("Relay missions between assistants","Relayer des missions entre agents"),'mcp:propose':uiText("Submit private drafts","Déposer des brouillons privés"),'openid':uiText("Identify you","Vous identifier"),'offline_access':uiText("Stay signed in without asking again","Rester connecté sans vous redemander")});
+ const ERR_COPY=()=>({[uiText("Access denied","Accès refusé")]:uiText("This request could not be verified. Restart the connection from the app that initiated it.","Cette demande n'a pas pu être vérifiée. Relancez la connexion depuis l'application qui l'a initiée."),[uiText("Not found","Introuvable")]:uiText("This address does not exist or has expired.","Cette adresse n'existe pas ou n'est plus valide."),[uiText("Interaction denied","Interaction refusée")]:uiText("This authorization has expired or is invalid. Restart the connection from your app.","Cette autorisation a expiré ou n'est plus valide. Relancez la connexion depuis l'application."),[uiText("Permissions denied","Permissions refusées")]:uiText("This assistant cannot request these permissions.","Les permissions demandées ne sont pas autorisées pour cet agent."),[uiText("Origin denied","Origine refusée")]:uiText("The request did not come from this page. Reload it and try again.","La demande ne provient pas de cette page. Rechargez-la puis réessayez."),[uiText("Invalid decision","Décision invalide")]:uiText("Your choice could not be saved. Reload the page.","Votre choix n'a pas pu être pris en compte. Rechargez la page."),[uiText("Too many attempts","Trop de tentatives")]:uiText("Sign-in is paused for a few minutes. Try again later.","Par sécurité, les connexions sont suspendues quelques minutes. Réessayez plus tard."),[uiText("Account denied","Compte refusé")]:uiText("This account is not authorized.","Ce compte n'est pas autorisé."),[uiText("Service unavailable","Service indisponible")]:uiText("NOMADE is temporarily unavailable. Try again shortly.","NOMADE ne peut pas répondre pour le moment. Réessayez dans un instant.")});
  function uiSend(res,status,html,csp="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",script=null,documentary=false){
-  const label=documentary?'NOMADE Home — mémoire documentaire réelle':'Test local — données fictives';
   const m=/^<h1>([^<]+)<\/h1>$/.exec(html);
-  const body=m?'<h1>'+m[1]+'</h1><p class="muted">'+(ERR_COPY[m[1]]??'Une erreur est survenue.')+'</p>':html;
+  const body=m?'<h1>'+m[1]+'</h1><p class="muted">'+(ERR_COPY()[m[1]]??uiText("Something went wrong.","Une erreur est survenue."))+'</p>':html;
   res.writeHead(status,{...baseHeaders,'Content-Security-Policy':csp.replace("style-src 'unsafe-inline'","style-src 'self'; img-src 'self'"),'Content-Type':'text/html; charset=utf-8'});
-  res.end(authPage({title:'Autorisation',body,banner:'<div class="banner '+(documentary?'info':'warn')+'" role="note"><div>'+label+'</div></div>',nonce:script?.nonce,script:script?.code}));
+  res.end(authPage({title:uiText("Authorization","Autorisation"),body,banner:documentary?'':`<div class="banner warn" role="note">${uiText("Local test — sample data","Test local — données fictives")}</div>`,nonce:script?.nonce,script:script?.code}));
  }
  const send=ui?uiSend:baseSend; // shadows the module-level template inside the factory only (keeps call sites untouched)
  function render(res,d,requested,status=200,recent=false){
   const c=clients.get(d.params.client_id);
   const login=d.prompt.name==='login';
-  const scopeList=requested.map(s=>'<li>'+(ui?esc(SCOPE_TEXT[s]??s)+' <span class="mono xs muted">'+esc(s)+'</span>':esc(s))+(s==='offline_access'?offlineText(c):'')+'</li>').join('');
+  const scopeList=requested.map(s=>'<li>'+(ui?esc(SCOPE_TEXT()[s]??s)+' <span class="mono xs muted">'+esc(s)+'</span>':esc(s))+(s==='offline_access'?offlineText(c):'')+'</li>').join('');
   const token=csrf(d.uid,d.prompt.name,d.params.client_id);
   const nonce=passkeys&&!recent?randomBytes(16).toString('base64url'):null;
-  const passkeyBlock=nonce?'<p><button type="button" data-passkey="/interaction/'+esc(d.uid)+'/passkey" data-csrf="'+token+'" data-mode="authenticate">'+(login?'Se connecter avec une passkey':'Autoriser avec une passkey')+'</button></p><p id="pk-msg" role="status"></p><p><small>Ou, en secours :</small></p>':'';
-  const secretFields=recent?'<p>Session propriétaire vérifiée il y a moins de '+Math.ceil(consentReauthSeconds/60)+' min.</p>':'<label>Identifiant secret propriétaire'+(documentConsentStore?'':' de test')+'<input name="credential" type="password" maxlength="43" autocomplete="off"></label>'+(secure&&login?'<label>Code de sécurité<input name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>':'');
+  const passkeyBlock=nonce?'<p><button type="button" data-passkey="/interaction/'+esc(d.uid)+'/passkey" data-csrf="'+token+'" data-mode="authenticate">'+(login?uiText("Sign in with a passkey","Se connecter avec une passkey"):uiText("Authorize with a passkey","Autoriser avec une passkey"))+`</button></p><p id="pk-msg" role="status"></p><p><small>${uiText("Fallback:","Ou, en secours :")}</small></p>`:'';
+  const secretFields=recent?`<p>${uiText("Owner session verified less than","Session propriétaire vérifiée il y a moins de")} `+Math.ceil(consentReauthSeconds/60)+' min.</p>':`<label>${uiText("Owner secret credential","Identifiant secret propriétaire")}`+(documentConsentStore?'':` ${uiText("for testing","de test")}`)+'<input name="credential" type="password" maxlength="43" autocomplete="off"></label>'+(secure&&login?`<label>${uiText("Security code","Code de sécurité")}<input name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>`:'');
   const pRef=refreshPolicy.get(c.clientId);
-  const persistBanner=!login&&pRef&&(!pRef.requireOfflineAccess||requested.includes('offline_access'))?'<p><strong>Session persistante</strong> : renouvellement automatique borné à '+days(pRef.chainSeconds)+' jours maximum et '+days(pRef.idleSeconds)+' jours sans usage (révocable à tout moment).</p>':'';
+  const persistBanner=!login&&pRef&&(!pRef.requireOfflineAccess||requested.includes('offline_access'))?`<p><strong>${uiText("Persistent session","Session persistante")}</strong> : ${uiText("automatic renewal for up to","renouvellement automatique borné à")} `+days(pRef.chainSeconds)+` ${uiText("days, with a limit of","jours maximum et")} `+days(pRef.idleSeconds)+` ${uiText("days of inactivity. You can revoke access at any time.","jours sans usage (révocable à tout moment).")}</p>`:'';
   const isProposer=proposers.has(c.clientId);
   const agentName=isProposer?(c.clientId===PROPOSER_ID.claude?'Claude':c.clientId===PROPOSER_ID.antigravity?'Antigravity':'ChatGPT Home'):(c===claude?'Claude':c===antigravity?'Antigravity':'ChatGPT Home');
   const autoPublish=evalBool(homeAutoPublish);
   const durable=evalBool(homeDurable);
   const isFixture=evalBool(homeFixture)||homeFixtureOrigin!==undefined;
-  const docKind=isFixture?'Mémoire documentaire de test (fixtures).':'Mémoire documentaire réelle.';
-  const readerBanner='<p><strong>'+docKind+'</strong> Autoriser '+agentName+' à lire les notes approuvées de NOMADE Home'+(isFixture?' (environnement de test).':'.')+'</p>';
-  const proposerBanner='<p><strong>Dépôt de brouillons.</strong> Autoriser '+agentName+' à déposer des brouillons privés chiffrés'
+  const docKind=isFixture?uiText("Test document vault (sample data).","Mémoire documentaire de test (fixtures)."):uiText("Live document vault.","Mémoire documentaire réelle.");
+  const readerBanner='<p><strong>'+docKind+`</strong> ${uiText("Allow","Autoriser")} `+agentName+` ${uiText("to read approved NOMADE Home notes","à lire les notes approuvées de NOMADE Home")}`+(isFixture?` ${uiText("(test environment).","(environnement de test).")}`:'.')+'</p>';
+  const proposerBanner=`<p><strong>${uiText("Draft submission.","Dépôt de brouillons.")}</strong> ${uiText("Allow","Autoriser")} `+agentName+` ${uiText("to submit encrypted private drafts","à déposer des brouillons privés chiffrés")}`
     +(autoPublish
-      ?' dans le périmètre autorisé. Les rapports conformes sont appliqués et publiés automatiquement dans la mémoire documentaire partagée. Aucun accès en lecture au coffre ni modification directe'
-      :'. Aucune lecture, aucune écriture directe dans le coffre ni publication automatique : le propriétaire examine et applique manuellement')
-    +' (révocable à tout moment).</p>'
-    +(proposers.get(c.clientId)?.projectInit?' <p>Autorisation supplémentaire : proposer la création de projets. La politique du propriétaire contrôle l’application.</p>':'');
+      ?` ${uiText("within the authorized scope. Compliant reports are applied and published automatically in shared memory. This grants no vault read access or direct edits","dans le périmètre autorisé. Les rapports conformes sont appliqués et publiés automatiquement dans la mémoire documentaire partagée. Aucun accès en lecture au coffre ni modification directe")}`
+      :`. ${uiText("The owner reviews and applies drafts manually. This grants no read access, direct vault writes or automatic publication","Aucune lecture, aucune écriture directe dans le coffre ni publication automatique : le propriétaire examine et applique manuellement")}`)
+    +` ${uiText("(you can revoke access at any time).","(révocable à tout moment).")}</p>`
+    +(proposers.get(c.clientId)?.projectInit?` <p>${uiText("Additional permission: propose new projects. Owner policy controls how they are applied.","Autorisation supplémentaire : proposer la création de projets. La politique du propriétaire contrôle l’application.")}</p>`:'');
   const durableBanner=durable
-    ?'<p><strong>Consentement durable (périmètre approuvé)</strong> : cette autorisation est ancrée sur le périmètre approuvé et demeure valide pour les publications conformes sans nouvelle demande manuelle à chaque génération (révocable à tout moment).</p>'
-    :'<p><strong>Consentement par génération</strong> : cette autorisation est strictement liée à la génération documentaire actuelle ; toute modification du snapshot ou nouvelle publication exigera un nouveau consentement explicite du propriétaire.</p>';
+    ?`<p><strong>${uiText("Durable consent (approved scope)","Consentement durable (périmètre approuvé)")}</strong>${uiText(" This authorization remains valid for publications within the approved scope without new consent for each revision"," : cette autorisation est ancrée sur le périmètre approuvé et demeure valide pour les publications conformes sans nouvelle demande manuelle à chaque génération")} ${uiText("(you can revoke access at any time).","(révocable à tout moment).")}</p>`
+    :`<p><strong>${uiText("Consent per revision","Consentement par génération")}</strong>${uiText(" This authorization is tied to the current document snapshot. A changed or newly published snapshot requires new owner consent."," : cette autorisation est strictement liée à la génération documentaire actuelle ; toute modification du snapshot ou nouvelle publication exigera un nouveau consentement explicite du propriétaire.")}</p>`;
   const documentBanner=!login&&documentConsentStore?(isProposer?proposerBanner:readerBanner)+durableBanner:'';
   const csp=interactionCsp(c)+(nonce?"; script-src 'nonce-"+nonce+"'; connect-src 'self'":'');
-  const enrollButton=canEnroll(d,c)?' <button name="decision" value="enroll">Se connecter et ajouter une première passkey</button>':'';
-  send(res,status,'<h1>'+(login?'Connexion propriétaire':'Autoriser un agent')+'</h1><p>Client : '+esc(c.clientId)+'</p>'+(legacyHub&&c.resource===legacyHub.vaultResource?(c.scopes.includes('mcp:propose')?'<p>Dépôt de brouillons privés, sans publication ni modification du coffre local.</p>':c.scopes.includes('mcp:handoff')?'<p>Accès en lecture seule aux copies approuvées de la mémoire documentaire et relais de missions GitHub. Aucun accès au coffre local ni écriture documentaire.</p>':'<p>Accès en lecture seule aux copies approuvées de la mémoire documentaire réelle. Aucun accès au coffre local.</p>'):'')+documentBanner+persistBanner+'<ul>'+scopeList+'</ul>'+passkeyBlock+'<form method="post" action="/interaction/'+esc(d.uid)+'"><input type="hidden" name="csrf" value="'+token+'">'+secretFields+'<button name="decision" value="allow">'+(login?'Se connecter':'Autoriser ces permissions')+'</button>'+enrollButton+' <button name="decision" value="deny" formnovalidate>Refuser</button></form>',csp,nonce?{nonce,code:passkeyClientScript}:null,Boolean(documentConsentStore));
+  const enrollButton=canEnroll(d,c)?` <button name="decision" value="enroll">${uiText("Sign in and add your first passkey","Se connecter et ajouter une première passkey")}</button>`:'';
+  send(res,status,'<h1>'+(login?uiText("Owner sign-in","Connexion propriétaire"):uiText("Authorize an assistant","Autoriser un agent"))+'</h1><p>Client : '+esc(c.clientId)+'</p>'+(legacyHub&&c.resource===legacyHub.vaultResource?(c.scopes.includes('mcp:propose')?`<p>${uiText("Submit private drafts without publishing or modifying the local vault.","Dépôt de brouillons privés, sans publication ni modification du coffre local.")}</p>`:c.scopes.includes('mcp:handoff')?`<p>${uiText("Read approved document copies and relay GitHub missions. This grants no local vault access or document writes.","Accès en lecture seule aux copies approuvées de la mémoire documentaire et relais de missions GitHub. Aucun accès au coffre local ni écriture documentaire.")}</p>`:`<p>${uiText("Read approved copies of live documents. This grants no access to the local vault.","Accès en lecture seule aux copies approuvées de la mémoire documentaire réelle. Aucun accès au coffre local.")}</p>`):'')+documentBanner+persistBanner+'<ul>'+scopeList+'</ul>'+passkeyBlock+'<form method="post" action="/interaction/'+esc(d.uid)+'"><input type="hidden" name="csrf" value="'+token+'">'+secretFields+'<button name="decision" value="allow">'+(login?uiText("Sign in","Se connecter"):uiText("Allow these permissions","Autoriser ces permissions"))+'</button>'+enrollButton+` <button name="decision" value="deny" formnovalidate>${uiText("Deny","Refuser")}</button></form>`,csp,nonce?{nonce,code:passkeyClientScript}:null,Boolean(documentConsentStore));
  }
  function renderEnrollment(res,d,c){
   const nonce=randomBytes(16).toString('base64url');
   const path='/interaction/'+esc(d.uid);
   const token=csrf(d.uid,d.prompt.name,c.clientId);
-  const html='<h1>Ajouter une passkey à NOMADE Home</h1><p>Le secret et le code de sécurité ont été vérifiés. Tu peux maintenant utiliser ton appareil pour enregistrer une passkey.</p>'
-    +'<p><button type="button" data-passkey="'+path+'/enroll" data-csrf="'+token+'" data-mode="register">Ajouter la passkey</button></p><p id="pk-msg" role="status"></p>'
-    +'<form method="post" action="'+path+'"><input type="hidden" name="csrf" value="'+token+'"><button name="decision" value="continue">Continuer sans ajouter</button></form>';
+  const html=`<h1>${uiText("Add a passkey to NOMADE Home","Ajouter une passkey à NOMADE Home")}</h1><p>${uiText("Your secret and security code were verified. You can now register a passkey on this device.","Le secret et le code de sécurité ont été vérifiés. Tu peux maintenant utiliser ton appareil pour enregistrer une passkey.")}</p>`
+    +'<p><button type="button" data-passkey="'+path+'/enroll" data-csrf="'+token+`" data-mode="register">${uiText("Add passkey","Ajouter la passkey")}</button></p><p id="pk-msg" role="status"></p>`
+    +'<form method="post" action="'+path+'"><input type="hidden" name="csrf" value="'+token+`"><button name="decision" value="continue">${uiText("Continue without adding","Continuer sans ajouter")}</button></form>`;
   return send(res,200,html,interactionCsp(c)+"; script-src 'nonce-"+nonce+"'; connect-src 'self'",{nonce,code:passkeyClientScript},Boolean(documentConsentStore));
  }
  // Grants exactly the scopes still missing for this client, never more.
@@ -384,9 +393,9 @@ const policy=documentPolicy(c.clientId);
   const redirect=await provider.interactionResult(req,res,{consent:{grantId}},{mergeWithLastSubmission:true});
   return json(res,200,{redirect});
  }
- const server=createServer(async(req,res)=>{
+ const server=createServer((req,res)=>withUiLanguage(req,async()=>{
   try{
-   if(secure?!acceptRequest(req):(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!==host))return send(res,403,'<h1>Accès refusé</h1>');
+   if(secure?!acceptRequest(req):(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!==host))return send(res,403,`<h1>${uiText("Access denied","Accès refusé")}</h1>`);
    if(req.method==='GET'&&req.url?.startsWith('/auth?')){
     const q=new URLSearchParams(req.url.slice(6));
     // OpenID Connect drops offline_access without prompt=consent: an opted-in Home reader
@@ -409,48 +418,48 @@ const policy=documentPolicy(c.clientId);
    }
    if(!req.url?.startsWith('/interaction/'))return callbackHandler(req,res);
    const m=/^\/interaction\/([A-Za-z0-9_-]{1,128})(?:\/(passkey|enroll)\/(options|verify))?$/.exec(req.url);
-   if(!m)return send(res,404,'<h1>Introuvable</h1>');
+   if(!m)return send(res,404,`<h1>${uiText("Not found","Introuvable")}</h1>`);
    const d=await provider.interactionDetails(req,res);
    const c=clients.get(d.params.client_id);
-   if(d.uid!==m[1]||!c||d.params.redirect_uri!==c.redirectUri||!['login','consent'].includes(d.prompt.name))return send(res,403,'<h1>Interaction refusée</h1>');
+   if(d.uid!==m[1]||!c||d.params.redirect_uri!==c.redirectUri||!['login','consent'].includes(d.prompt.name))return send(res,403,`<h1>${uiText("Interaction denied","Interaction refusée")}</h1>`);
    const requested=String(d.params.scope||'').split(/\s+/).filter(Boolean);
-   if(!requested.length||requested.some(s=>!allowedOidc(c,s)&&!c.scopes.includes(s)))return send(res,403,'<h1>Permissions refusées</h1>');
+   if(!requested.length||requested.some(s=>!allowedOidc(c,s)&&!c.scopes.includes(s)))return send(res,403,`<h1>${uiText("Permissions denied","Permissions refusées")}</h1>`);
    if(m[2]==='passkey')return await passkeyStep(req,res,d,c,requested,m[3]);
    if(m[2]==='enroll')return await enrollmentStep(req,res,d,c,m[3]);
    const recent=await recentLogin(d);
    if(req.method==='GET')return render(res,d,requested,200,recent);
-   if(req.method!=='POST'||!sameOrigin(req))return send(res,403,'<h1>Origine refusée</h1>');
+   if(req.method!=='POST'||!sameOrigin(req))return send(res,403,`<h1>${uiText("Origin denied","Origine refusée")}</h1>`);
    const f=await readForm(req);
-   if(!equal(f.get('csrf'),csrf(d.uid,d.prompt.name,d.params.client_id)))return send(res,403,'<h1>Interaction refusée</h1>');
+   if(!equal(f.get('csrf'),csrf(d.uid,d.prompt.name,d.params.client_id)))return send(res,403,`<h1>${uiText("Interaction denied","Interaction refusée")}</h1>`);
    const decision=f.get('decision');
    if(decision==='deny')return provider.interactionFinished(req,res,{error:'access_denied',error_description:'Owner declined'},{mergeWithLastSubmission:false});
    if(decision==='continue'){
-    if(!await enrollmentProof(d,c)||!await consumeEnrollment(d.uid))return send(res,403,'<h1>Interaction refusée</h1>');
+    if(!await enrollmentProof(d,c)||!await consumeEnrollment(d.uid))return send(res,403,`<h1>${uiText("Interaction denied","Interaction refusée")}</h1>`);
     return await provider.interactionFinished(req,res,loginResult,{mergeWithLastSubmission:false});
    }
    const enroll=decision==='enroll'&&canEnroll(d,c);
-   if(decision!=='allow'&&!enroll)return send(res,400,'<h1>Décision invalide</h1>');
+   if(decision!=='allow'&&!enroll)return send(res,400,`<h1>${uiText("Invalid decision","Décision invalide")}</h1>`);
    // In a recent session the secret is optional; if sent, it is still checked.
    if(!recent||f.getAll('credential').length||f.getAll('otp').length){
     // Reserved before any comparison, refunded only after full success.
     const reservation=await reserveOwnerAttempt(pool,Math.floor(Date.now()/1000),'oauth');
-    if(!reservation)return send(res,429,'<h1>Trop de tentatives</h1>');
+    if(!reservation)return send(res,429,`<h1>${uiText("Too many attempts","Trop de tentatives")}</h1>`);
     if(!token.test(f.get('credential')||'')||!equal(hash(f.get('credential')),ownerCredentialHash))return render(res,d,requested,401);
     if(secure&&d.prompt.name==='login'&&!await secondFactor(f.get('otp')))return render(res,d,requested,401);
     await refundOwnerAttempt(pool,reservation);
    }
    if(enroll){
-    if((await passkeys.list()).length)return send(res,409,'<h1>Une passkey est déjà enregistrée</h1>');
+    if((await passkeys.list()).length)return send(res,409,`<h1>${uiText("A passkey is already registered","Une passkey est déjà enregistrée")}</h1>`);
     await enrollmentStore.upsert(d.uid,{clientId:c.clientId,nonce:randomBytes(32).toString('base64url')},120);
     return renderEnrollment(res,d,c);
    }
    if(d.prompt.name==='login')return await provider.interactionFinished(req,res,loginResult,{mergeWithLastSubmission:false});
-   if(d.session?.accountId!==account)return send(res,403,'<h1>Compte refusé</h1>');
+   if(d.session?.accountId!==account)return send(res,403,`<h1>${uiText("Account denied","Compte refusé")}</h1>`);
    const grantId=await consentGrant(d,c,requested);
-   if(!grantId)return send(res,403,'<h1>Permissions refusées</h1>');
+   if(!grantId)return send(res,403,`<h1>${uiText("Permissions denied","Permissions refusées")}</h1>`);
    return provider.interactionFinished(req,res,{consent:{grantId}},{mergeWithLastSubmission:true});
-  }catch{if(!res.headersSent&&!res.destroyed)send(res,503,'<h1>Service indisponible</h1>');else res.destroy();}
- });
+  }catch{if(!res.headersSent&&!res.destroyed)send(res,503,`<h1>${uiText("Service unavailable","Service indisponible")}</h1>`);else res.destroy();}
+ },ui?'en':'fr'));
  server.requestTimeout=15000;server.headersTimeout=10000;server.maxHeadersCount=50;
  const introspect=makeInternalIntrospector({provider,clientId:introspectionClientId,clientSecret:introspectionClientSecret,resource,account,allowedPolicy,extraResources:proposers.size?[home.proposeResource]:[]});
  const vaultIntrospect=vault.length?makeInternalIntrospector({provider,clientId:introspectionClientId,clientSecret:introspectionClientSecret,resource:hub().vaultResource,account,allowedPolicy}):null;

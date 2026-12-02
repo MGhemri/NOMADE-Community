@@ -28,7 +28,7 @@ const bad=code=>{throw problem(400,code);};
 // the documentary generation currently served (NOMADE Home swaps generations
 // without restarting). `proposalsPolicy` explains why writing is unavailable
 // when `proposals` is null (e.g. Home: deposits need an agent OAuth grant).
-export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,proposals:propSrc=null,proposalsPolicy='proposals_not_enabled',generation=null,clients=[],environment='local-test',system:systemSrc=null,clock=()=>Date.now(),publicOrigin=null}){
+export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,proposals:propSrc=null,proposalsPolicy='proposals_not_enabled',generation=null,clients=[],environment='local-test',system:systemSrc=null,clock=()=>Date.now(),publicOrigin=null,grantStatus=null,grantRevoke=null}){
  if(typeof pool?.query!=='function')throw Error('Explicit pool required');
  const agentRows=clients.map(c=>{
   const known=identityLabel(c.agentId),label=known?.label??clip(c.agentId,64),role=known?.role??'Client pré-enregistré';
@@ -50,14 +50,32 @@ export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,
  const homeCounts=async()=>{
   let oauthRecords=null;
   try{const rows=await pool.query('SELECT COUNT(*) AS n FROM aimh_oidc_store WHERE expires_at IS NULL OR expires_at>UNIX_TIMESTAMP()');const n=Number(rows?.[0]?.n);if(rows?.length===1&&Number.isSafeInteger(n)&&n>=0)oauthRecords=n;}catch{oauthRecords=null;}
-  return {activeAgents:null,pendingCas:null,appliedCas:null,oauthRecords};
+  let clientsWithGrants=null;
+  try{
+   if(grantStatus){
+    const counts=await grantStatus(agentRows.map(agent=>agent.client_id));
+    clientsWithGrants=[...counts.values()].filter(count=>count>0).length;
+   }
+  }catch{/* An unreadable grant store is not an empty one. */}
+  return {activeAgents:null,pendingCas:null,appliedCas:null,oauthRecords,clientsWithGrants};
  };
 
  // ---- Host supervision (owner only, read-only). The monitor is created lazily on first use, so
  // nothing is sampled until the owner opens the console. `system` may inject a monitor (tests, fixtures).
  const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(Error('timeout')),ms).unref())]);
  let appVersion;
- const appInfo=()=>{if(appVersion===undefined){try{const m=JSON.parse(readFileSync(new URL('../EXPORT-MANIFEST.json',import.meta.url),'utf8'));if(typeof m.tag==='string'&&m.tag){appVersion=m.tag.replace(/^v/,'').slice(0,32);return appVersion;}}catch{}try{const j=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));appVersion=typeof j.version==='string'?j.version.slice(0,32):null;}catch{appVersion=null;}}return appVersion;};
+ const appInfo=()=>{
+  if(appVersion!==undefined)return appVersion;
+  try{
+   const {version}=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+   if(typeof version==='string'&&version)return appVersion=version.slice(0,32);
+  }catch{}
+  try{
+   const {tag}=JSON.parse(readFileSync(new URL('../EXPORT-MANIFEST.json',import.meta.url),'utf8'));
+   if(typeof tag==='string'&&tag)return appVersion=tag.replace(/^v/,'').slice(0,32);
+  }catch{}
+  return appVersion=null;
+ };
  let dbVersion=null,dbVersionAt=0;
  const versions=async()=>{
   if(Date.now()-dbVersionAt>600_000){
@@ -122,7 +140,15 @@ export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,
    catch{return unavailable('system_metrics_unavailable');}
   },
   async agents(){
-   return {available:true,agents:agentRows,last_use_available:false,revocation_available:false};
+   let counts=null;
+   try{if(home&&grantStatus)counts=await grantStatus(agentRows.map(a=>a.client_id));}catch{/* Unknown is not zero. */}
+   const agents=agentRows.map(a=>({...a,active_grants:counts?.get(a.client_id)??null}));
+   return {available:true,agents,mcp_url:home&&publicOrigin?publicOrigin+'/vault/mcp':null,grant_status_available:counts!==null,last_use_available:false,revocation_available:home&&typeof grantRevoke==='function'};
+  },
+  async revokeAgent(input){
+   if(!home||typeof grantRevoke!=='function')throw problem(404,'Grant management unavailable');
+   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==1||typeof input.client_id!=='string'||!agentRows.some(a=>a.client_id===input.client_id))bad('Invalid request');
+   return await grantRevoke(input.client_id);
   },
   async activity(){
    if(home)return {available:true,sources:{},items:[],reason:'home_activity_not_available'};

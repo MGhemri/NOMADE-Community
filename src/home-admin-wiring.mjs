@@ -1,6 +1,8 @@
 import {makeLocalAdminConsole} from './local-admin-console.mjs';
 import {makeAdminApi} from './admin-api.mjs';
+import {makeAdminGrantStatus,makeAdminGrantRevoker} from './admin-grant-status.mjs';
 import {ADMIN_API_PATHS,UI_PATHS,loadUiAssets} from './admin-ui.mjs';
+import {uiLanguageRequest} from './ui-language.mjs';
 
 // Owner web UI on the real NOMADE Home connector (opt-in: config.adminUi).
 //
@@ -13,7 +15,6 @@ import {ADMIN_API_PATHS,UI_PATHS,loadUiAssets} from './admin-ui.mjs';
 //   require an agent OAuth grant that the owner consented to, and the UI must
 //   not invent one. `propose` is disabled with an explicit reason.
 const base=['/','/admin','/admin/login','/admin/logout','/admin/setup','/admin/setup/account','/admin/setup/totp','/admin/setup/complete'];
-export const HOME_ADMIN_LABEL='NOMADE Home — mémoire documentaire réelle';
 
 // The owner console is served ONLY on its own loopback listener (privatePort), meant to
 // be published on the private network (e.g. `tailscale serve --tcp <port> tcp://127.0.0.1:<port>`),
@@ -36,18 +37,18 @@ export function homeAdminIdentity(identity,privatePort){
  return Object.freeze({rpID:identity.rpID,port:privatePort,host,origin:'https://'+host});
 }
 
-export function buildHomeAdmin({pool,identity,acceptRequest,secondFactor,passkeys=null,adminTokenHash,source,clients=[],assets=loadUiAssets(),clock,ownerTotpKey=null,publicOrigin=null}){
+export function buildHomeAdmin({pool,identity,acceptRequest,secondFactor,passkeys=null,adminTokenHash,source,clients=[],assets=loadUiAssets(),clock,ownerTotpKey=null,publicOrigin=null,encryptionKey=null}){
  if(!identity?.host||typeof source?.reader!=='function'||typeof source?.projectMap!=='function')throw Error('Home identity and live documentary source required');
- const api=makeAdminApi({pool,reader:source.reader,projectMap:source.projectMap,proposals:null,proposalsPolicy:'home_requires_agent_grant',generation:source.generation??null,clients,environment:'home',publicOrigin});
- const console_=makeLocalAdminConsole({pool,adminTokenHash,port:identity.port,secure:true,acceptRequest,secondFactor,passkeys,ui:{api,assets},publicHost:identity.host,environmentLabel:HOME_ADMIN_LABEL,ownerTotpKey,...(clock?{clock}:{})});
+ const api=makeAdminApi({pool,reader:source.reader,projectMap:source.projectMap,proposals:null,proposalsPolicy:'home_requires_agent_grant',generation:source.generation??null,clients,environment:'home',publicOrigin,grantStatus:encryptionKey?makeAdminGrantStatus({pool,encryptionKey,...(clock?{clock}:{})}):null,grantRevoke:encryptionKey?makeAdminGrantRevoker({pool,encryptionKey,...(clock?{clock}:{})}):null});
+ const console_=makeLocalAdminConsole({pool,adminTokenHash,port:identity.port,secure:true,acceptRequest,secondFactor,passkeys,ui:{api,assets},publicHost:identity.host,environmentLabel:null,ownerTotpKey,...(clock?{clock}:{})});
  const handler=console_.server.listeners('request')[0];
  const routes=new Set([...base,...UI_PATHS,...ADMIN_API_PATHS,...(passkeys?['/admin/passkeys/options','/admin/passkeys/verify','/admin/passkeys/revoke','/admin/login/passkey/options','/admin/login/passkey/verify']:[])]);
  return Object.freeze({
-  // Exact paths only; query string is allowed ONLY on GET /admin/setup (one-time bootstrap token).
+  // Exact paths only. Query strings are limited to setup and the language selector.
   handles:url=>typeof url==='string'&&routes.has(url.split('?',1)[0]),
   handle(req,res){
    const path=req.url.split('?',1)[0];
-   if(req.url.includes('?')&&!(req.method==='GET'&&path==='/admin/setup')){res.writeHead(400,{'Cache-Control':'no-store','Content-Type':'application/json'});return res.end('{"error":"Request refused"}');}
+   if(req.url.includes('?')&&!(req.method==='GET'&&path==='/admin/setup')&&!uiLanguageRequest(req)){res.writeHead(400,{'Cache-Control':'no-store','Content-Type':'application/json'});return res.end('{"error":"Request refused"}');}
    return handler(req,res);
   },
   api

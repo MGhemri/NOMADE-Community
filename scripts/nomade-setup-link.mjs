@@ -49,7 +49,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     recovery: {type: 'boolean', default: false},
     open: {type: 'boolean', default: false},
     'client-handoff': {type: 'boolean', default: false},
-    'rpi-connect': {type: 'boolean', default: false}
+    'rpi-connect': {type: 'boolean', default: false},
+    funnel: {type: 'boolean', default: false}
   }});
   try {
     const res = await createSetupLink({configFile: v.config, ttlSeconds: Number(v.ttl), recovery: v.recovery === true});
@@ -65,12 +66,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const clickable = u => !v['rpi-connect'] && process.stdout.isTTY && process.env.TERM !== 'dumb' ? `\x1b]8;;${u}\x1b\\${u}\x1b]8;;\x1b\\` : u;
     console.log(`  ${clickable(res.url)}\n`);
     console.log(`Accès direct habituel après configuration : ${clickable(res.directUrl)}\n`);
-    console.log('Sur votre ordinateur ou téléphone, connectez Tailscale au même réseau privé que ce serveur : https://tailscale.com/download');
-    console.log('Ouvrez le lien dans le navigateur de cet appareil, pas dans la session SSH.');
-    if (v['rpi-connect']) {
-      console.log('Raspberry Pi Connect : ouvrez le lien dans un nouvel onglet du navigateur, depuis un appareil connecté au même tailnet.');
-      console.log('Connect ne transporte pas le port HTTPS de NOMADE. Aucun tunnel LAN ne sera proposé dans ce mode.');
+    if (v.funnel) {
+      console.log('Si Funnel publie la console, ouvrez le lien sans VPN. Attendez la propagation DNS si le nom ne se résout pas.');
+      console.log('If Funnel publishes the console, open the link without a VPN. Wait for DNS propagation if the name does not resolve.');
     } else {
+      console.log('Sur votre ordinateur ou téléphone, connectez Tailscale au même réseau privé que ce serveur : https://tailscale.com/download');
+    }
+    console.log('Copiez le lien et collez-le directement dans la barre d’adresse du navigateur.');
+    console.log('Copy the link and paste it directly into the browser address bar.');
+    if (v['rpi-connect']) {
+      console.log('Raspberry Pi Connect fournit uniquement le terminal. Utilisez un onglet séparé pour ouvrir NOMADE.');
+      console.log('Raspberry Pi Connect provides the terminal only. Open NOMADE in a separate tab.');
+    } else if (!v.funnel) {
     console.log('Alternative facultative sans Tailscale client : lanceur NOMADE sur votre ordinateur (Node.js et OpenSSH requis).');
     if (ssh) {
       console.log('Destination SSH détectée : ' + ssh + ' (à vérifier si plusieurs interfaces réseau).');

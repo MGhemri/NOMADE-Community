@@ -1,0 +1,9 @@
+{
+  "name": "nomade-home",
+  "version": "1.0.0-rc.1",
+  "description": "NOMADE Home: connect Claude to your NOMADE shared memory, with guided setup and memory-first behaviour. / Connectez Claude à votre mémoire commune NOMADE.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/nomade-project/NOMADE-Community",
+  "repository": "https://github.com/nomade-project/NOMADE-Community",
+  "keywords": ["nomade", "memory", "mcp", "obsidian"]
+}

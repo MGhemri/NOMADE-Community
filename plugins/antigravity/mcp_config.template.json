@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "nomade_read": {
+      "serverUrl": "https://YOUR-HOST/vault/mcp",
+      "oauth": {"clientId": "nomade-home-antigravity"}
+    }
+  }
+}

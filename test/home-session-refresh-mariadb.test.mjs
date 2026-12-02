@@ -12,6 +12,7 @@ import {createServer, request} from 'node:http';
 import mariadb from 'mariadb';
 import {makeLocalAuthorization} from '../src/local-authorization.mjs';
 import {createOidcAdapter} from '../src/oidc-adapter.mjs';
+import {makeAdminGrantStatus,makeAdminGrantRevoker} from '../src/admin-grant-status.mjs';
 import {matchesHomeRefreshConsent} from '../src/refresh-policy.mjs';
 import {HOME_SESSION_DEFAULT, parseHomeSessionRefresh} from '../src/home-session-refresh.mjs';
 import {selectRoute} from '../src/http-routes.mjs';
@@ -193,6 +194,22 @@ test('Home transparent sessions on MariaDB: rotation, replay, concurrency, resta
   s = await start();
   const claudeToken = await authorize(s, {client: claude, scope: 'openid mcp:read', expectPersistent: false});
   assert.equal(claudeToken.refresh_token, undefined);
+
+  // Owner console revocation shares the durable storage lock; another reader survives.
+  const ownerStatus=makeAdminGrantStatus({pool,encryptionKey});
+  const ownerRevoke=makeAdminGrantRevoker({pool,encryptionKey});
+  const separateCloud=await authorize(s);
+  assert.ok((await ownerStatus([cloud.clientId,claude.clientId])).get(claude.clientId)>0);
+  const result=await ownerRevoke(claude.clientId);
+  assert.ok(result.complete&&result.revoked>0);
+  assert.equal((await ownerStatus([claude.clientId])).get(claude.clientId),0);
+  assert.equal(await s.active(claudeToken.access_token),false);
+  assert.equal(await s.active(separateCloud.access_token),true);
+  const cloudRevoked=await ownerRevoke(cloud.clientId);
+  assert.ok(cloudRevoked.complete&&cloudRevoked.revoked>0);
+  s=await start();
+  assert.equal(await s.active(separateCloud.access_token),false);
+  assert.equal((await s.refreshWith(separateCloud.refresh_token)).status,400);
 
   // 10. Proposer and unknown clients cannot opt in.
   assert.throws(() => makeLocalAuthorization({...base, homeDocumentConsent: consentA, homeClaudeConsent: claudeConsent,

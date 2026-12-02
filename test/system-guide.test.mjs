@@ -43,7 +43,9 @@ test('Q16: a new installation serves the guide as the only (system) project, ind
     assert.equal(s.map.projects.length, 1);
     const [guide] = s.map.projects;
     assert.equal(guide.id, SYSTEM_PROJECT_ID); assert.equal(guide.kind, 'system');
-    assert.equal(guide.notes[0], GUIDE_DIR + 'index.md');
+    assert.deepEqual(guide.notes.slice(0, 2), [GUIDE_DIR + 'en-index.md', GUIDE_DIR + 'index.md']);
+    assert.match(s.files[GUIDE_DIR + 'en-index.md'], /Connect an assistant/);
+    assert.match(s.files[GUIDE_DIR + 'index.md'], /Connecter une IA/);
     const manifest = JSON.parse(await readFile(join(s.vault, GUIDE_MANIFEST), 'utf8'));
     assert.equal(manifest.version, await productVersion());
 

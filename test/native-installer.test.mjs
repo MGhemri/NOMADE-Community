@@ -86,3 +86,49 @@ test('private browser confirmation does not issue a token on failed access or ca
  assert.equal(allowed.stdout.match(/TOKEN_ISSUED/g)?.length,1);
  assert.match(allowed.stdout,/TOKEN_ISSUED scripts\/nomade-setup-link.mjs --rpi-connect/);
 });
+
+test('installer accepts combined options and keeps the private mode explicit',()=>{
+ for(const args of [['--rpi-connect','--private'],['--private'],['--client-handoff','--rpi-connect']]){
+  const result=spawnSync('bash',[installer,...args],{encoding:'utf8'});
+  assert.equal(result.status,1,args.join(' '));
+  assert.doesNotMatch(result.stderr,/Usage:/,args.join(' ')); // arguments accepted
+  assert.match(result.stderr,/Run with sudo bash install.sh|An interactive terminal is required/,args.join(' ')); // stopped at the first environment check
+ }
+ const bad=spawnSync('bash',[installer,'--private','--nope'],{encoding:'utf8'});
+ assert.match(bad.stderr,/Usage: sudo bash install.sh \[--client-handoff\] \[--rpi-connect\] \[--private\]/);
+ const callback=spawnSync('bash',[installer,'--chatgpt-callback=https://chatgpt.com/connector_platform_oauth_redirect'],{encoding:'utf8'});
+ assert.match(callback.stderr,/Run with sudo bash install.sh|An interactive terminal is required/);
+ const rejected=spawnSync('bash',[installer,'--chatgpt-callback=https://example.invalid/callback'],{encoding:'utf8'});
+ assert.match(rejected.stderr,/exact supported callback/);
+});
+
+test('public access is optional, never fatal, and never claims "private" when an exposure may remain',()=>{
+ const text=readFileSync(installer,'utf8');
+ assert.match(text,/nomade-init\.mjs --config-dir \/etc\/nomade --origin "https:\/\/\$host" --claude --antigravity/);
+ const stage=text.split("step 'Public access through Tailscale Funnel (optional)'")[1].split("step 'Owner onboarding")[0];
+ assert.match(stage,/node scripts\/nomade-public\.mjs on --config \/etc\/nomade\/config\.json \|\| public_rc=\$\?/);
+ // Only the exit codes that mean "nothing public, verified" may say NOMADE stays private.
+ const arms=Object.fromEntries([...stage.matchAll(/^\s+(0|4|2|1|\*)\)([\s\S]*?);;/gm)].map(m=>[m[1],m[2]]));
+ assert.deepEqual(Object.keys(arms).sort(),['*','0','1','2','4']);
+ for(const code of ['2','1']) assert.doesNotMatch(arms[code],/stays private/,code);
+ for(const code of ['0','4','*']) assert.doesNotMatch(arms[code],/stays private/,code);
+ assert.match(arms['*'],/may still be reachable from the Internet/);
+ assert.match(arms['4'],/not yet verified/);
+});
+
+test('public browser troubleshooting does not tell the owner to install Tailscale',()=>{
+ const check=readFileSync(installer,'utf8').split('# BEGIN BROWSER ACCESS CHECK\n')[1].split('# END BROWSER ACCESS CHECK')[0];
+ const mock=`set -euo pipefail
+ host=nomade.example.ts.net
+ rpi_connect=0
+ public_ok=1
+ node(){ printf 'TOKEN_ISSUED %s\\n' "$*"; }
+ `+check;
+ const result=spawnSync('bash',['-c',mock],{encoding:'utf8',input:'n\nq\n'});
+ assert.equal(result.status,0,result.stderr);
+ assert.match(result.stdout,/nomade-public\.mjs status/);
+ assert.doesNotMatch(result.stdout,/admin\/acls|TOKEN_ISSUED/);
+ const ready=spawnSync('bash',['-c',mock],{encoding:'utf8',input:'y\n'});
+ assert.equal(ready.status,0,ready.stderr);
+ assert.match(ready.stdout,/TOKEN_ISSUED scripts\/nomade-setup-link.mjs --funnel/);
+});

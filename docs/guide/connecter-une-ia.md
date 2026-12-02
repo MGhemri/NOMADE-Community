@@ -12,6 +12,21 @@ sudo node scripts/nomade-client-profiles.mjs --config /etc/nomade/config.json --
 
 Chaque dossier contient un `connector.json` avec l'adresse, le client OAuth, le retour et le scope à reporter dans l'interface de l'assistant. Pour Antigravity, le dossier fournit aussi une configuration `mcp_config.json`. Un profil de dépôt est généré uniquement si son identité est activée dans la configuration serveur. Les profils excluent les secrets et les clés privées du serveur.
 
+> **Claude** : un guide dédié, avec le plugin NOMADE, est disponible : [Connecter Claude](connecter-claude.md). Kits prêts à l'emploi pour [ChatGPT](../../plugins/chatgpt/README.md) et [Antigravity](../../plugins/antigravity/README.md).
+
+## Activer un assistant après installation / Enroll a reader after installation
+
+Sur le serveur NOMADE, utilisez la commande propriétaire (ne relancez jamais nomade-init sur une installation existante) :
+
+```bash
+sudo node /opt/nomade/current/scripts/nomade-enable-client.mjs chatgpt --callback '<URL de retour exacte>'
+sudo systemctl restart nomade-home
+```
+
+Pour Claude ou Antigravity non configurés, remplacez `chatgpt --callback ...` par `claude` ou `antigravity`. La configuration originale est sauvegardée avec des droits privés ; les secrets, le coffre et les politiques existantes sont conservés. Un nouvel accord OAuth est nécessaire. La commande ne remplace pas un callback existant et ne modifie pas la politique de session persistante.
+
+On the NOMADE server, use the owner enrollment command above instead of re-running the initial setup. For an unconfigured Claude or Antigravity reader, supply `claude` or `antigravity` without a callback. Existing secrets, vault and policies are preserved; a protected configuration backup is created. Existing callbacks are never overwritten.
+
 ## Première connexion
 
 1. Ajoutez NOMADE comme connecteur MCP dans votre assistant, avec l'adresse ci-dessus.

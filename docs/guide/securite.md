@@ -4,7 +4,7 @@
 
 - **Accès des IA** : OAuth 2.1 avec PKCE, un client et un consentement par assistant, révocation immédiate et durable.
 - **Propriétaire** : passkey, ou secret et code TOTP, avec un limiteur de tentatives. Aucun secret prédéfini à l'installation.
-- **Console** : servie uniquement sur un port **privé**, à publier sur votre réseau privé, jamais sur Internet. L'accès public ne sert que le MCP et l'OAuth.
+- **Console** : servie sur son propre port (8443), séparée du MCP et de l'OAuth, et protégée par votre passkey et votre code TOTP avec un limiteur de tentatives. Par défaut, vous choisissez à la fin de l'installation de l'ouvrir sur Internet (Tailscale Funnel) ou de la garder **privée** sur votre réseau Tailscale (`--private`). L'ouverture se ferme à tout moment avec `sudo node /opt/nomade/current/scripts/nomade-public.mjs off`. Ouverte, la console expose une page de connexion à Internet : gardez une passkey, un TOTP et un système à jour.
 - **Limiteur de requêtes** : sur le MCP public, une limite globale s'applique avant toute vérification de jeton, puis une limite par assistant.
 - **Écriture** : uniquement dans le coffre que vous avez autorisé nominativement, en création seule.
 

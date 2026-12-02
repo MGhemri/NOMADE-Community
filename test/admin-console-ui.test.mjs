@@ -99,7 +99,20 @@ test('login page uses the shared shell and keeps the original form fields',async
  const l=await call('GET','/admin',{session:false});
  assert.match(l.text,/name="credential"/);assert.match(l.text,/action="\/admin\/login"/);assert.match(l.text,/class="access-logo"/);assert.match(l.text,/nomade-access-logo\.png/);assert.doesNotMatch(l.text,/nomade-wordmark/);
  const refused=await call('GET','/admin/unknown',{session:false});
- assert.equal(refused.status,404);assert.match(refused.text,/Introuvable/);assert.match(refused.text,/REF-NOTFOUND/);assert.match(refused.text,/href="\/admin"/);
+ assert.equal(refused.status,404);assert.match(refused.text,/Not found/);assert.match(refused.text,/REF-NOTFOUND/);assert.match(refused.text,/href="\/admin"/);
+});
+
+test('English is the default and the French preference is shared with the owner console',async()=>{
+ const initial=await call('GET','/admin',{session:false,headers:{'accept-language':'fr-FR'}});
+ assert.match(initial.text,/<html lang="en".*Welcome to NOMADE/s);
+ const change=await call('GET','/admin?lang=fr',{session:false});
+ assert.equal(change.status,303);
+ assert.equal(change.headers.location,'/admin');
+ const cookie=change.headers['set-cookie'][0].split(';',1)[0];
+ const french=await call('GET','/admin',{session:false,headers:{cookie}});
+ assert.match(french.text,/<html lang="fr".*Bienvenue sur NOMADE/s);
+ const shell=await call('GET','/admin',{headers:{cookie:'aimh_local_admin='+token+'; '+cookie}});
+ assert.match(shell.text,/<html lang="fr".*Afficher le bureau/s);
 });
 test('without the explicit UI switch none of the new routes exist',async()=>{
  for(const p of ['/admin/api/overview','/admin/ui/app.js'])assert.equal((await call('GET',p,{port:PORT+1})).status,404,p);
