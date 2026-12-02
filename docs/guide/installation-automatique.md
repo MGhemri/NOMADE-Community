@@ -9,7 +9,7 @@
 On a dedicated, fresh Debian 12/13 or Raspberry Pi OS 64-bit machine (terminal open on that machine):
 
 ```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/nomade-project/NOMADE-Community/43f21460692a8fd4fec24db8a7210b9a7803c891/get.sh)"
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/nomade-project/NOMADE-Community/d79664dc01e0aefdd86d3ff0bb9e6837da00d61e/get.sh)"
 ```
 
 `get.sh` is short: read it first at the address above. It installs git if needed, downloads one pinned copy of the official repository to `/usr/local/src/NOMADE-Community`, checks it, then starts `install.sh` unchanged (with `--rpi-connect` automatically on a Raspberry Pi running Connect). Add `nomade <tag or 40-character commit>` after the closing quote to install a specific version, or `nomade --check` to test everything except the installation. It cannot be piped into `bash`: the installer needs an interactive terminal.
@@ -58,7 +58,7 @@ An ordinary SSH session on a headless server cannot open a browser on the remote
 Sur une machine dédiée et neuve, Debian 12/13 ou Raspberry Pi OS 64 bits (terminal ouvert sur cette machine) :
 
 ```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/nomade-project/NOMADE-Community/43f21460692a8fd4fec24db8a7210b9a7803c891/get.sh)"
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/nomade-project/NOMADE-Community/d79664dc01e0aefdd86d3ff0bb9e6837da00d61e/get.sh)"
 ```
 
 `get.sh` est court : lisez-le d'abord à l'adresse ci-dessus. Il installe git si besoin, télécharge une copie épinglée du dépôt officiel dans `/usr/local/src/NOMADE-Community`, la vérifie, puis lance `install.sh` sans le modifier (avec `--rpi-connect` automatiquement sur un Raspberry Pi qui utilise Connect). Ajoutez `nomade <tag ou commit de 40 caractères>` après le guillemet fermant pour installer une version précise, ou `nomade --check` pour tout tester sauf l'installation. Il ne peut pas être envoyé dans un tube vers `bash` : l'installateur a besoin d'un terminal interactif.
