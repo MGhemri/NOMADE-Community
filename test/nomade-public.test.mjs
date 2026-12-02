@@ -40,7 +40,7 @@ test('on: declined consent, unreadable state and foreign configuration change no
   assert.deepEqual(fake.calls, []);
   fake = fakeTailscale({unreadable: true});
   let result = await enablePublic(target, options(fake));
-  assert.deepEqual([result.code, result.exposure, exitCodeFor(result)], ['SNAPSHOT_FAILED', 'none', 1]);
+  assert.deepEqual([result.code, result.exposure, exitCodeFor(result)], ['SNAPSHOT_FAILED', 'possible', 3]);
   assert.deepEqual(fake.mutating(), []);
   fake = fakeTailscale({initial: {443: '127.0.0.1:9999', 8443: '127.0.0.1:8443'}});
   result = await enablePublic(target, options(fake));
@@ -187,4 +187,13 @@ test('the command line works end to end with a Tailscale stand-in and maps resul
   const log = await readFile(join(dir, 'calls.log'), 'utf8');
   assert.match(log, /^serve status --json\nfunnel --bg --tcp 443 tcp:\/\/127\.0\.0\.1:18445\nfunnel --bg --tcp 8443 tcp:\/\/127\.0\.0\.1:8443\n/);
   assert.equal(spawnSync('node', [script, 'sideways', '--config', config], {encoding: 'utf8'}).status, 1);
+});
+
+test('rollback never globally resets unrelated private Serve mappings', async () => {
+  const fake = fakeTailscale({initial: {8443:'127.0.0.1:8443',9999:'127.0.0.1:9999'},failFunnel:{2:'boom'},stickyFlag:true});
+  const result = await enablePublic(target, options(fake));
+  assert.equal(result.exposure,'possible');
+  assert.equal(exitCodeFor(result),3);
+  assert.deepEqual(fake.state.TCP[9999],{TCPForward:'127.0.0.1:9999'});
+  assert.ok(!fake.calls.includes('funnel reset'));
 });
