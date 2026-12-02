@@ -28,7 +28,7 @@ export const uiCsp=nonce=>UI_CSP+"; script-src 'self'"+(nonce?" 'nonce-"+nonce+"
 const head=title=>'<!doctype html><html lang="fr" data-theme="auto"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>'+title+'</title><link rel="stylesheet" href="/admin/ui/app.css"></head>';
 // Wrapper used for login, setup and error pages (server rendered, optional nonced script).
 export function authPage({title='NOMADE',body,banner='',nonce=null,script=''}){
- return head(title+' — NOMADE')+'<body><div class="stage page"><main class="auth" id="main"><div class="access-logo"><img class="logo-access" src="/admin/ui/assets/nomade-access-logo.png" alt="NOMADE" width="240" height="30"><p class="access-slogan">Your memory. Your infrastructure. Any AI.</p></div>'<div class="access-body">'+banner+body+'</div><footer class="access-footer">NOMADE · Accès sécurisé</footer></main></div>'+(nonce&&script?'<script nonce="'+nonce+'">'+script+'</script>':'')+'</body></html>';
+ return head(title+' — NOMADE')+'<body><div class="stage page"><main class="auth" id="main"><div class="access-logo"><img class="logo-access" src="/admin/ui/assets/nomade-access-logo.png" alt="NOMADE" width="240" height="30"><p class="access-slogan">Your memory. Your infrastructure. Any AI.</p></div><div class="access-body">'+banner+body+'</div><footer class="access-footer">NOMADE · Accès sécurisé</footer></main></div>'+(nonce&&script?'<script nonce="'+nonce+'">'+script+'</script>':'')+'</body></html>';
 }
 export function shellPage({csrf,nonce,envLabel,hasPasskeys}){
  const nav='<ul id="nav"></ul>';
