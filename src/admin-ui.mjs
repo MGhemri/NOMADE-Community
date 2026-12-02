@@ -13,7 +13,7 @@ const files=Object.freeze({
  '/admin/ui/assets/nomade-access-logo.png':['assets/nomade-access-logo.png','image/png']
 });
 export const UI_PATHS=Object.freeze(Object.keys(files));
-export const ADMIN_API_PATHS=Object.freeze(['overview','projects','tree','agents','activity','system','proposals','passkeys','note','propose'].map(n=>'/admin/api/'+n));
+export const ADMIN_API_PATHS=Object.freeze(['overview','projects','tree','agents','activity','system','proposals','passkeys','note','propose','revoke-agent'].map(n=>'/admin/api/'+n));
 export function loadUiAssets(dir=new URL('../ui/',import.meta.url)){
  const map=new Map();
  for(const [url,[file,type]] of Object.entries(files)){
