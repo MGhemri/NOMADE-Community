@@ -30,7 +30,7 @@ export async function readTarget(configPath) {
   const config = JSON.parse(await readFile(configPath, 'utf8'));
   const host = new URL(config.origin).hostname;
   const adminPort = config.adminUi?.privatePort;
-  if (!FUNNEL_PORTS.includes(adminPort)) throw Error(`Tailscale Funnel can only publish ports 443, 8443 or 10000; the console port is ${adminPort}.`);
+  if (adminPort === 443 || !FUNNEL_PORTS.includes(adminPort)) throw Error(`Tailscale Funnel can only publish ports 443, 8443 or 10000; the console must use 8443 or 10000, not ${adminPort}.`);
   return {host, adminPort};
 }
 
@@ -90,7 +90,7 @@ export async function rollback(target, before, touched, {run: exec, probeLocal, 
   let now = await readNetwork(exec, host);
   // Some Tailscale builds leave only the AllowFunnel flag behind. If nothing public existed before,
   // a full reset cannot destroy anything the owner had, and the private mapping is then rebuilt.
-  if (now && touched.some(port => now.funnel(port) && !before.funnel(port)) && !before.anyFunnel) {
+  if (now && touched.some(port => now.funnel(port) && !before.funnel(port)) && !before.anyFunnel && before.raw && Object.keys(before.raw.TCP ?? {}).every(p => touched.includes(Number(p))) && Object.keys(now.raw.TCP ?? {}).every(p => touched.includes(Number(p))) && [before.raw, now.raw].every(raw => Object.keys(raw).every(k => ['TCP','AllowFunnel'].includes(k) || (raw[k] && typeof raw[k] === 'object' && !Object.keys(raw[k]).length)))) {
     await exec('tailscale', ['funnel', 'reset']);
     await apply();
     now = await readNetwork(exec, host);
@@ -99,7 +99,7 @@ export async function rollback(target, before, touched, {run: exec, probeLocal, 
   const restored = now !== null && touched.every(port => (now.forward(port) ?? null) === (before.forward(port) ?? null) && now.funnel(port) === before.funnel(port));
   const privateOk = before.forward(adminPort) ? Boolean(restored && await probeLocal()) : exposed === false;
   const result = {restored, exposed, privateOk};
-  if (exposed === false && restored && privateOk) log(t('Retour arrière vérifié : aucune exposition publique, la console reste privée sur votre réseau Tailscale.', 'Rollback verified: nothing is public, the console stays private on your Tailscale network.'));
+  if (exposed === false && restored && privateOk) log(t('Retour arrière vérifié : état précédent restauré, aucune nouvelle exposition publique.', 'Rollback verified: previous state restored, no new public exposure.'));
   else log(t('ATTENTION : le retour arrière n\'a pas pu être vérifié. NOMADE peut rester exposé publiquement. Vérifiez "tailscale funnel status" puis lancez : node scripts/nomade-public.mjs off', 'WARNING: the rollback could not be verified. NOMADE may remain publicly exposed. Check "tailscale funnel status", then run: node scripts/nomade-public.mjs off'));
   return result;
 }
@@ -117,7 +117,7 @@ export async function enablePublic(target, {run: exec = run, confirm, check, pro
 
   // 1. Record the current state. Without it, nothing is changed.
   const before = await readNetwork(exec, host);
-  if (before === null) return failure('SNAPSHOT_FAILED', 'Cannot read the current Tailscale state; nothing was changed.');
+  if (before === null) return {...failure('SNAPSHOT_FAILED', 'Cannot read the current Tailscale state; nothing was changed.'), exposure: 'possible'};
   for (const [port, backend] of mappings(target)) {
     const existing = before.forward(port);
     if (existing && existing !== `127.0.0.1:${backend}`) return failure('EXISTING_CONFIG', `Port ${port} already forwards to ${existing}; nothing was changed. Use the manual guide.`);
