@@ -26,19 +26,19 @@ test('three assistants are visible even with no configured clients',async()=>{
  assert.equal((html.match(/Connexion non vérifiée/g)||[]).length,3);
  assert.doesNotMatch(html,/data-copy="undefined"/);
 });
-test('configured profiles show actual scopes, endpoints and separate revocation commands',async()=>{
- const html=await view({available:true,agents:[profile('nomade-home-claude'),profile('nomade-home-claude-proposer',{mcp_url:'https://example.invalid/vault/propose/mcp',scopes:[{scope:'mcp:propose',label:'Dépôt'}]})]})();
+test('configured profiles show actual scopes, endpoints and separate revocation actions',async()=>{
+ const html=await view({available:true,revocation_available:true,agents:[profile('nomade-home-claude'),profile('nomade-home-claude-proposer',{mcp_url:'https://example.invalid/vault/propose/mcp',scopes:[{scope:'mcp:propose',label:'Dépôt'}]})]})();
  assert.match(html,/vault\/propose\/mcp/);
  assert.match(html,/Dépôt/);
- assert.match(html,/revoke --client nomade-home-claude-proposer/);
+ assert.match(html,/data-revoke="nomade-home-claude-proposer"/);
  assert.match(html,/Connexion non vérifiée/);
  assert.match(html,/vault_bootstrap_memory/);
 });
-test('untrusted strings are escaped and invalid client IDs never become shell commands',async()=>{
+test('untrusted strings are escaped and unavailable revocation is not offered',async()=>{
  const html=await view({available:true,agents:[profile('bad;echo x',{label:'<img src=x onerror=alert(1)>'})]})();
  assert.match(html,/&lt;img/);
  assert.doesNotMatch(html,/<img src=x/);
- assert.doesNotMatch(html,/revoke --client bad/);
+ assert.doesNotMatch(html,/data-revoke=/);
 });
 test('unavailable API is not displayed as disconnected',async()=>{
  const html=await view({available:false})();
