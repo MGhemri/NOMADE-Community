@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile, readdir, stat} from 'node:fs/promises';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname;
-const read = path => readFile(join(root, path), 'utf8');
+const root = fileURLToPath(new URL('..', import.meta.url));
+const read = async path => (await readFile(join(root, path), 'utf8')).replace(/\r\n/g, '\n');
 const json = async path => JSON.parse(await read(path));
 
 async function files(dir) {
