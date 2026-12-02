@@ -1,8 +1,36 @@
-# NOMADE
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/nomade-banner-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/nomade-banner.png">
+  <img src="docs/assets/nomade-banner.png" alt="NOMADE — One memory. Anywhere." width="840">
+</picture>
 
 **Your memory. Your infrastructure. Any AI.**
 
-[English](#english) · [Français](#français)
+Open-source · Self-hosted · Shared AI memory
+
+[![Release](https://img.shields.io/github/v/release/nomade-project/NOMADE-Community?include_prereleases&sort=semver&style=flat-square&label=release)](https://github.com/nomade-project/NOMADE-Community/releases)
+[![CI](https://github.com/nomade-project/NOMADE-Community/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nomade-project/NOMADE-Community/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-2563eb?style=flat-square)](LICENSE)
+[![Self-hosted](https://img.shields.io/badge/self--hosted-yes-475569?style=flat-square)](#english)
+
+[![Node.js 22 / 24](https://img.shields.io/badge/Node.js-22%20%7C%2024-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
+[![Linux x64 / ARM64](https://img.shields.io/badge/Linux-x64%20%7C%20ARM64-475569?style=flat-square&logo=linux&logoColor=white)](docs/guide/installation.md)
+[![Markdown](https://img.shields.io/badge/memory-Markdown-475569?style=flat-square&logo=markdown&logoColor=white)](docs/guide/index.md)
+[![MCP](https://img.shields.io/badge/protocol-MCP-475569?style=flat-square)](docs/guide/connecter-une-ia.md)
+
+[![GitHub stars](https://img.shields.io/github/stars/nomade-project/NOMADE-Community?style=flat-square&label=stars)](https://github.com/nomade-project/NOMADE-Community/stargazers)
+[![Downloads](https://img.shields.io/github/downloads/nomade-project/NOMADE-Community/total?style=flat-square)](https://github.com/nomade-project/NOMADE-Community/releases)
+
+[**English**](#english) · [**Français**](#français) · [Installation](docs/guide/installation-automatique.md) · [Documentation](docs/guide/index.md) · [Releases](https://github.com/nomade-project/NOMADE-Community/releases) · [Contribute](CONTRIBUTING.md)
+
+</div>
+
+---
+
+> **Release candidate · Version candidate**  
+> The current published release is RC.1. `main` is a development branch. / La version publiée est RC.1. `main` est une branche de développement.
 
 ## English
 
