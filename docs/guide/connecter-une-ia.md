@@ -12,7 +12,7 @@ sudo node scripts/nomade-client-profiles.mjs --config /etc/nomade/config.json --
 
 Chaque dossier contient un `connector.json` avec l'adresse, le client OAuth, le retour et le scope à reporter dans l'interface de l'assistant. Pour Antigravity, le dossier fournit aussi une configuration `mcp_config.json`. Un profil de dépôt est généré uniquement si son identité est activée dans la configuration serveur. Les profils excluent les secrets et les clés privées du serveur.
 
-> **Claude** : un guide dédié, avec le plugin NOMADE, est disponible : [Connecter Claude](connecter-claude.md).
+> **Claude** : un guide dédié, avec le plugin NOMADE, est disponible : [Connecter Claude](connecter-claude.md). Kits prêts à l'emploi pour [ChatGPT](../../plugins/chatgpt/README.md) et [Antigravity](../../plugins/antigravity/README.md).
 
 ## Première connexion
 

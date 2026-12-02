@@ -26,7 +26,7 @@ test('valid instance returns connector values', async () => {
   try {
     const result = await checkInstance(origin + '/');
     assert.equal(result.ok, true);
-    assert.deepEqual(result.connector, {name: 'NOMADE', url: origin + '/vault/mcp', clientId: 'nomade-home-claude', scope: 'mcp:read'});
+    assert.deepEqual(result.connector, {name: 'NOMADE', url: origin + '/vault/mcp', clientId: 'nomade-home-claude', redirectUri: 'https://claude.ai/api/mcp/auth_callback', scope: 'mcp:read'});
   } finally { server.close(); }
 });
 
@@ -75,4 +75,15 @@ test('slow server times out', async () => {
     const result = await checkInstance(origin, {timeoutMs: 150});
     assert.deepEqual([result.ok, result.code], [false, 'TIMEOUT']);
   } finally { server.closeAllConnections(); server.close(); }
+});
+
+test('client option selects the predefined client', async () => {
+  const {server, origin} = await listen(nomade);
+  try {
+    const agy = await checkInstance(origin, {client: 'antigravity'});
+    assert.deepEqual([agy.connector.clientId, agy.connector.redirectUri], ['nomade-home-antigravity', 'https://antigravity.google/oauth-callback']);
+    const gpt = await checkInstance(origin, {client: 'chatgpt'});
+    assert.deepEqual([gpt.connector.clientId, gpt.connector.redirectUri], ['nomade-home-chatgpt', null]);
+    assert.equal((await checkInstance(origin, {client: 'other'})).code, 'UNKNOWN_CLIENT');
+  } finally { server.close(); }
 });
