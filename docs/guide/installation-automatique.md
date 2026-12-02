@@ -4,6 +4,18 @@
 
 ## English
 
+### Short command
+
+On a dedicated, fresh Debian 12/13 or Raspberry Pi OS 64-bit machine (terminal open on that machine):
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/nomade-project/NOMADE-Community/edfbbd91f8b896c7fc3e75997d6b7e381891fe6c/get.sh)"
+```
+
+`get.sh` is short: read it first at the address above. It installs git if needed, downloads one pinned copy of the official repository to `/usr/local/src/NOMADE-Community`, checks it, then starts `install.sh` unchanged (with `--rpi-connect` automatically on a Raspberry Pi running Connect). Add `nomade <tag or 40-character commit>` after the closing quote to install a specific version, or `nomade --check` to test everything except the installation. It cannot be piped into `bash`: the installer needs an interactive terminal.
+
+Before you start, prepare three things (once): a free Tailscale account ([sign up](https://login.tailscale.com/start)), *HTTPS Certificates* turned on ([DNS page](https://login.tailscale.com/admin/dns)), and the Tailscale app on the phone or computer that will open NOMADE ([download](https://tailscale.com/download)).
+
 ### Raspberry Pi Connect (recommended for Raspberry Pi)
 
 In Raspberry Pi Imager select Raspberry Pi OS Lite (64-bit), configure your user and network, enable Raspberry Pi Connect and link your own Raspberry Pi ID. After boot, visit https://connect.raspberrypi.com/, select your device and open Remote shell. Connect Lite supports this without a desktop. Keep the web terminal open and do not update Connect during the session. See the [official Connect instructions](https://www.raspberrypi.com/documentation/services/connect.html).
@@ -38,6 +50,18 @@ After server health checks, prepare the device you will use to browse NOMADE: jo
 An ordinary SSH session on a headless server cannot open a browser on the remote computer by itself. If you do not want Tailscale on your browser device, use the optional SSH launcher in the [manual guide](installation.md); it needs Node.js and OpenSSH on that device and preserves HTTPS hostname validation. An experimental Windows-driven installation client is also available at `scripts/nomade-install-windows.ps1`, but is not required for the universal SSH route.
 
 ## Français
+
+### Commande courte
+
+Sur une machine dédiée et neuve, Debian 12/13 ou Raspberry Pi OS 64 bits (terminal ouvert sur cette machine) :
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/nomade-project/NOMADE-Community/edfbbd91f8b896c7fc3e75997d6b7e381891fe6c/get.sh)"
+```
+
+`get.sh` est court : lisez-le d'abord à l'adresse ci-dessus. Il installe git si besoin, télécharge une copie épinglée du dépôt officiel dans `/usr/local/src/NOMADE-Community`, la vérifie, puis lance `install.sh` sans le modifier (avec `--rpi-connect` automatiquement sur un Raspberry Pi qui utilise Connect). Ajoutez `nomade <tag ou commit de 40 caractères>` après le guillemet fermant pour installer une version précise, ou `nomade --check` pour tout tester sauf l'installation. Il ne peut pas être envoyé dans un tube vers `bash` : l'installateur a besoin d'un terminal interactif.
+
+Préparez d'abord trois choses (une seule fois) : un compte Tailscale gratuit ([inscription](https://login.tailscale.com/start)), l'option *HTTPS Certificates* activée ([page DNS](https://login.tailscale.com/admin/dns)) et l'application Tailscale sur le téléphone ou l'ordinateur qui ouvrira NOMADE ([téléchargement](https://tailscale.com/download)).
 
 **Branche de développement, pas une release RC.2.** Le fichier EXPORT-MANIFEST.json est celui de l'export RC.1 historique, pas un manifeste du code de développement actuel. Consultez le script avant de l'exécuter en root et conservez le SHA du checkout pour une recette reproductible.
 
