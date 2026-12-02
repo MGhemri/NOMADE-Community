@@ -136,8 +136,12 @@ export function makeLocalAdminConsole({pool,adminTokenHash,port,clock=Date.now,s
    }
    if(req.method==='POST'){
     if(req.headers.origin!==origin||!equal(req.headers['x-aimh-csrf'],csrf(t)))return json(res,403,{error:'forbidden'});
-    if(!['note','propose'].includes(name))return json(res,404,{error:'not_found'});
+    if(!['note','propose','revoke-agent'].includes(name))return json(res,404,{error:'not_found'});
     const body=await readJson(req);
+    if(name==='revoke-agent'){
+     if(!secure||typeof ui.api.revokeAgent!=='function')return json(res,404,{error:'not_found'});
+     return json(res,200,await ui.api.revokeAgent(body));
+    }
     return json(res,200,await ui.api[name](body));
    }
    return json(res,405,{error:'method_not_allowed'});
