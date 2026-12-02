@@ -203,7 +203,7 @@ async function start() {
         for (const p of proposeProfile.proposers) adminClients.push({clientId: p.client, agentId: p.agent, scopes: ['mcp:propose'], redirectUri: cb[p.who]});
       }
       admin = buildHomeAdmin({pool, identity: adminIdentity, acceptRequest: req => acceptsHomeConnectorRequest(req, adminIdentity), secondFactor, passkeys: adminPasskeys, adminTokenHash: adminUi.adminTokenHash, source,
-        clients: adminClients, ownerTotpKey: config.ownerTotpKey, publicOrigin: identity.origin});
+        clients: adminClients, ownerTotpKey: config.ownerTotpKey, publicOrigin: identity.origin, encryptionKey: Buffer.from(config.encryptionKey, 'base64url')});
     }
     const gateway = makeServer({hosts: new Set([identity.host]), origin: identity.origin, mode, vaultOnly: true,
       ...tools, resourceMetadata: oauth.metadata, limitActor});
