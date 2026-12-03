@@ -12,7 +12,17 @@ import {buildSnapshotCandidate, gitReference} from '../src/doc-publish.mjs';
 import {documentaryConfig, documentaryReader} from '../src/home-documentary-profile.mjs';
 import {openHomeContextGateway} from '../src/home-context-gateway.mjs';
 import {HOME_PROPOSERS} from '../src/home-propose-profile.mjs';
-import {projectInit} from '../src/project-init.mjs';
+import {parseProjectInit, projectInit} from '../src/project-init.mjs';
+
+test('initial content shares the canonical creation note and accepts legacy notes', () => {
+  const base = {project_id: 'atelier-fixture', name: 'Atelier fictif', objective: 'Qualifier une lampe.'};
+  const old = projectInit(base);
+  assert.deepEqual(parseProjectInit(old.target, old.content), old);
+  const initial = projectInit({...base, summary: 'Prototype prêt.', blockers: ['Mesure indisponible.'], next_actions: ['Mesurer la température.']});
+  assert.deepEqual(parseProjectInit(initial.target, initial.content), initial);
+  assert.throws(() => parseProjectInit(initial.target, initial.content.replace('- [ ] ', '* [ ] ')), /Invalid project creation note/);
+  assert.throws(() => projectInit({...base, next_actions: ['Action\n## Autre section']}), /Invalid initial project content/);
+});
 
 test('a creation grant publishes the first project, only once, into the map and Context index', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'nomade-project-init-'));
@@ -34,7 +44,9 @@ test('a creation grant publishes the first project, only once, into the map and 
   const objective = 'Qualifier le prototype de lampe couleur ambre.';
   const specs = [
     [blocked, projectInit({project_id: 'project-blocked', name: 'Refus fictif', objective})],
-    [owner, projectInit({project_id: 'atelier-fixture', name: 'Atelier fictif', objective})],
+    [owner, projectInit({project_id: 'atelier-fixture', name: 'Atelier fictif', objective,
+      summary: 'Le premier essai reste à qualifier.', blockers: ['Le capteur ambre est absent.'],
+      next_actions: ['Mesurer la température en charge.']})],
     [owner, projectInit({project_id: 'atelier-doublon', name: 'ATELIER FICTIF', objective})],
     [owner, projectInit({project_id: 'invalid-label', name: '/home/example/invalid', objective})],
     [owner, projectInit({project_id: 'project-overflow', name: 'Dépassement fictif', objective})]
@@ -71,6 +83,8 @@ test('a creation grant publishes the first project, only once, into the map and 
   const actor = await gateway.authenticateRequest({});
   const n0 = await gateway.memory.call(actor, 'vault_bootstrap_memory', {mode: 'project_map'});
   assert.deepEqual(n0.projects.map(p => p.id), ['atelier-fixture']);
+  const note = await gateway.memory.call(actor, 'vault_read_note', {path: n0.projects[0].notes[0]});
+  assert.match(JSON.stringify(note), /Mesurer la température en charge/);
   const resume = await gateway.memory.call(actor, 'project_resume', {project_id: 'atelier-fixture', question: 'Quel est le but ?', budget: 2000});
   assert.match(JSON.stringify(resume), /prototype de lampe/);
   const servedPolicy = JSON.parse(await readFile(join(root, 'mcp-policy.json'), 'utf8'));

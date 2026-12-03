@@ -680,13 +680,16 @@ export class ContextEngine {
           ...(this.cumulativeSearchBudget ? {spent_from: 'tokens.cumulative'} : {})});
       }
     } else {
-      search = await tryStep('project_search_sections', 250, () => this.searchSections({projectId: p.id, query: question, visible, budget: Math.max(250, Math.min(1400, Math.floor(left * 0.45)))}));
+      // Keep the project status and safety-critical context ahead of text matches.
+      // Search and section excerpts can be expanded separately if the budget is tight.
+      const contextBudget = Math.min(left, Math.max(550, Math.floor(left * 0.65)));
+      const seed = ['blockers', 'constraints', 'contradictions', 'status', 'decisions', 'done', 'next_actions'];
+      n1 = await tryStep('project_get_context', 250, () => this.getContext({projectId: p.id, visible, budget: contextBudget, seed}));
+      search = await tryStep('project_search_sections', 250, () => this.searchSections({projectId: p.id, query: question, visible, budget: Math.max(250, Math.min(850, Math.floor(left * 0.7)))}));
       const r = search?.results ?? [];
       ambiguous = r.length > 1 && r[1].score >= r[0].score * 0.95 && search.sources[r[0].s].path !== search.sources[r[1].s].path;
       if (ambiguous) reasons.push('ambiguous_top_results');
       const needN3 = r.length > 0 && (best() < 0.6 || ambiguous);
-      const reserve = needN3 ? Math.min(900, Math.floor(left * 0.45)) : 0;
-      n1 = await tryStep('project_get_context', 250 + reserve, () => this.getContext({projectId: p.id, visible, budget: Math.min(1600, left - reserve)}));
       if (needN3) section = await tryStep('project_read_section', 200, () => this.readSection({id: search.sources[r[0].s].id, visible, budget: left}));
       if (section?.next_offset != null) reasons.push('section_truncated');
       if (!r.length && search) reasons.push('no_match');

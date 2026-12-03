@@ -15,9 +15,14 @@ import {projectExists, projectInit} from './project-init.mjs';
 
 const projectInitSpec = Object.freeze({
   ...proposalSpecs.vault_propose_note,
-  properties: Object.fromEntries(['project_id', 'name', 'objective', 'base_commit_sha', 'idempotency_key'].map(name => [name, {type: 'string'}])),
+  properties: {
+    ...Object.fromEntries(['project_id', 'name', 'objective', 'base_commit_sha', 'idempotency_key'].map(name => [name, {type: 'string'}])),
+    summary: {type: 'string', maxLength: 500},
+    blockers: {type: 'array', maxItems: 20, items: {type: 'string', maxLength: 500}},
+    next_actions: {type: 'array', maxItems: 20, items: {type: 'string', maxLength: 500}}
+  },
   required: ['project_id', 'name', 'objective', 'base_commit_sha', 'idempotency_key'],
-  description: 'Request creation of a project from the approved base. Requires a separate owner permission. Returns a draft until the owner-controlled runner publishes it.'
+  description: 'Create a project with its initial summary, blockers and next actions in one submission. Requires project creation permission. The project and initial content become visible together when the runner publishes them.'
 });
 
 // Receipt state of the author's own drafts (EX-33): `draft` until the served generation records a
@@ -56,7 +61,8 @@ export function openHomeProposeGateway({profile, pool, encryptionKey, reader, au
         let beforeCreate;
         if (name === 'project_init') {
           if (!canInit(actor)) throw problem(403, 'Project creation permission required');
-          if (!args || typeof args !== 'object' || Object.keys(args).length !== projectInitSpec.required.length ||
+          if (!args || typeof args !== 'object' || Array.isArray(args) ||
+              Object.keys(args).some(key => !Object.hasOwn(projectInitSpec.properties, key)) ||
               projectInitSpec.required.some(key => typeof args[key] !== 'string')) throw problem(400, 'Invalid project creation arguments');
           const spec = projectInit(args);
           const base = args.base_commit_sha;

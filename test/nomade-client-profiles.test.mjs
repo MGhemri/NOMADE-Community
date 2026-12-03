@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {clientProfiles, writeClientProfiles} from '../scripts/nomade-client-profiles.mjs';
+import {HOME_SESSION_DEFAULT} from '../src/home-session-refresh.mjs';
 
 const origin = 'https://memory.example.org';
 const readers = {
@@ -30,6 +31,14 @@ test('profiles are derived from the origin and expose only registered client set
   assert.doesNotMatch(JSON.stringify([...profiles]), /activation|never-share-password/);
   assert.throws(() => clientProfiles({origin, claudeClient: readers.claudeClient, propose: {enabled: true}}), /configured readers/);
   assert.throws(() => clientProfiles({origin: origin + '/path', ...readers}), /canonical/);
+});
+
+test('export requests offline access only for opted-in reader clients', () => {
+  const profiles = clientProfiles({origin, ...readers, sessionRefresh: {chatgpt: HOME_SESSION_DEFAULT}, propose: {enabled: true}});
+  const chat = profiles.get('chatgpt/connector.json');
+  assert.equal(chat.read.oauth.scope, 'mcp:read openid offline_access');
+  assert.equal(chat.propose.oauth.scope, 'mcp:propose');
+  assert.equal(profiles.get('claude/connector.json').read.oauth.scope, 'mcp:read');
 });
 
 test('a client-only installation exports one pack and cannot overwrite a prior pack', async t => {

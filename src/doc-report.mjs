@@ -39,7 +39,7 @@ export function validateReport(r) {
   if (!REPORT_SCHEMAS.includes(r.schema_version)) throw bad('schema_version');
   const v2 = r.schema_version === 2;
   if (!idRe.test(r.project_id)) throw bad('project_id');
-  if (!missionRe.test(r.mission)) throw bad('mission');
+  if (typeof r.mission !== 'string' || !missionRe.test(r.mission)) throw bad('mission (expected 1-64 ASCII letters, digits, dots, underscores or hyphens)');
   if (!Number.isSafeInteger(r.revision) || r.revision < 1 || r.revision > 9999) throw bad('revision');
   if (!isoRe.test(r.at) || Number.isNaN(Date.parse(r.at))) throw bad('at');
   if (!oneLine(r.source_ref, 300)) throw bad('source_ref');
