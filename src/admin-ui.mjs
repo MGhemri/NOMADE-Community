@@ -14,6 +14,7 @@ const files=Object.freeze({
  '/admin/ui/assets/nomade-wordmark.png':['assets/nomade-wordmark.png','image/png'],
  '/admin/ui/assets/nomade-access-logo.png':['assets/nomade-access-logo.png','image/png'],
  '/admin/ui/assets/provider-chatgpt.png':['assets/provider-chatgpt.png','image/png'],
+ '/admin/ui/assets/nomade-chatgpt.png':['assets/nomade-chatgpt.png','image/png'],
  '/admin/ui/assets/provider-claude.svg':['assets/provider-claude.svg','image/svg+xml'],
  '/admin/ui/assets/provider-antigravity.svg':['assets/provider-antigravity.svg','image/svg+xml']
 });

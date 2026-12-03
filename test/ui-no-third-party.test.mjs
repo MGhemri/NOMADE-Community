@@ -25,11 +25,12 @@ test('UI and prototype contain no external URL (fonts, CDN, analytics, beacons)'
   }
 });
 
-test('the only network call of the UI script is a same-origin admin API fetch',()=>{
+test('UI requests only the same-origin admin API and the packaged plugin icon',()=>{
   const js=readFileSync('ui/app.js','utf8');
   const calls=[...js.matchAll(/\bfetch\(([^)]*)\)/g)].map(m=>m[1]);
-  assert.equal(calls.length,1);
+  assert.equal(calls.length,2);
   assert.match(calls[0],/^"\/admin\/api\/"\+path/);
+  assert.equal(calls[1],'"/admin/ui/assets/nomade-chatgpt.png"');
 });
 
 test('CSP refuses every cross-origin load and the pages only reference same-origin assets',()=>{
