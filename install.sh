@@ -215,6 +215,10 @@ stage=product
 step 'Install NOMADE product'
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin nomade
 install -d -m 0755 /opt/nomade/current /opt/nomade/current/docs
+install -m 0644 "$src/get.sh" /opt/nomade/current/get.sh
+if [[ -f $src/release-info.json ]]; then
+  install -m 0644 "$src/release-info.json" /opt/nomade/current/release-info.json
+fi
 for x in app-home-connector.mjs package.json package-lock.json src packages ui scripts db deploy; do
   cp -a -- "$src/$x" /opt/nomade/current/
 done
@@ -265,8 +269,10 @@ install -d -o nomade -g nomade -m 0700 /var/lib/nomade/index
 stage=service
 step 'Start and verify NOMADE'
 install -m 0644 deploy/systemd/nomade-home.service /etc/systemd/system/nomade-home.service
+install -m 0644 deploy/systemd/nomade-update.socket 'deploy/systemd/nomade-update@.service' /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now nomade-home.service
+systemctl enable --now nomade-update.socket
 ready=0
 for i in $(seq 1 30); do
   if curl --noproxy '*' --silent --fail --max-time 3 --resolve "$host:8443:127.0.0.1" "https://$host:8443/admin" >/dev/null; then ready=1; break; fi

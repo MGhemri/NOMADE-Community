@@ -1,0 +1,11 @@
+[Unit]
+Description=NOMADE Community release installation
+
+[Service]
+Type=exec
+RuntimeMaxSec=60min
+ExecStart=/bin/bash /opt/nomade/current/scripts/nomade-update-worker.sh
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+UMask=0077

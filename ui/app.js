@@ -396,12 +396,93 @@ V.security=async el=>{
  $$("form[data-confirm]",el).forEach(f=>f.addEventListener("submit",e=>{if(!confirm(f.dataset.confirm))e.preventDefault()}));
 };
 
+let updateRequest=null, updateSubmitting=false;
+function refreshUpdates(force=false){
+ updateRequest??=api(force?"check-updates":"updates",force?{}:undefined).then(status=>{
+  for(const badge of $$(".update-badge"))badge.hidden=!status.update;
+  return status;
+ }).finally(()=>{updateRequest=null});
+ return updateRequest;
+}
+
+async function showUpdates(section,{force=false,watchUntil=0}={}){
+ clearTimeout(section.updateTimer);
+ try{
+  const {installed,update,checked,canInstall,result}=await refreshUpdates(force);
+  if(!section.isConnected)return;
+  const running=result?.state==="running";
+  const outcomes={
+   running:uiText("Installing. The console may be briefly unavailable.","Installation en cours. La console peut être brièvement indisponible."),
+   succeeded:uiText("The update was installed.","La mise à jour a été installée."),
+   failed:uiText("The update failed. See the update service journal on the server.","La mise à jour a échoué. Consultez le journal du service de mise à jour sur le serveur.")
+  };
+  section.innerHTML=`<h2>${uiText("Updates","Mises à jour")}</h2>
+   <p>${uiText("Installed version","Version installée")} <strong>${esc(installed.version)}</strong>${installed.commit?` · <code title="${esc(installed.commit)}">${esc(installed.commit.slice(0,12))}</code>`:""}</p>
+   ${outcomes[result?.state]?`<p role="status">${esc(result.tag)} · ${outcomes[result.state]}</p>`:""}
+   ${update?`<h3>${esc(update.tag)} · ${uiText("Available","Disponible")}</h3>
+    <p><a href="${esc(update.url)}" target="_blank" rel="noopener noreferrer">${uiText("View the GitHub release","Voir la version sur GitHub")}</a></p>
+    ${update.notes?`<details><summary>${uiText("Release notes","Notes de version")}</summary><pre class="update-notes">${esc(update.notes)}</pre></details>`:""}
+    ${canInstall?`<button class="btn primary" data-install-update ${running||updateSubmitting?"disabled":""}>${uiText("Install","Installer")}</button>
+     <div data-confirm-update hidden>
+      <p>${uiText(`Install ${esc(update.tag)}? NOMADE will restart.`,`Installer ${esc(update.tag)} ? NOMADE va redémarrer.`)}</p>
+      <button class="btn primary" data-accept-update>${uiText("Confirm installation","Confirmer l’installation")}</button>
+      <button class="btn ghost" data-cancel-update>${uiText("Later","Plus tard")}</button>
+     </div>`:
+     `<p class="muted">${uiText("The update service is unavailable on this installation.","Le service de mise à jour est indisponible sur cette installation.")}</p>`}`:
+    `<p>${checked?uiText("NOMADE is up to date.","NOMADE est à jour."):uiText("Unable to check GitHub for updates.","Impossible de vérifier les mises à jour sur GitHub.")}</p>`}
+    <button class="btn ghost" data-check-update>${uiText("Check again","Vérifier à nouveau")}</button>`;
+  $("[data-check-update]",section).onclick=()=>showUpdates(section,{force:true});
+  const install=$("[data-install-update]",section);
+  if(install){
+   const confirmation=$("[data-confirm-update]",section);
+   const accept=$("[data-accept-update]",section);
+   const cancel=$("[data-cancel-update]",section);
+   install.onclick=()=>{
+    install.hidden=true;
+    confirmation.hidden=false;
+    accept.focus();
+   };
+   cancel.onclick=()=>{
+    confirmation.hidden=true;
+    install.hidden=false;
+    install.focus();
+   };
+   accept.onclick=async()=>{
+    if(updateSubmitting)return;
+    updateSubmitting=true;
+    accept.disabled=cancel.disabled=true;
+    try{
+     await api("install-update",{tag:update.tag});
+     await showUpdates(section,{watchUntil:Date.now()+120000});
+    }catch{
+     toast(uiText("The update request failed. Check the server state before retrying.","La demande de mise à jour a échoué. Vérifiez l’état du serveur avant de réessayer."),true);
+    }finally{
+     updateSubmitting=false;
+     if(accept.isConnected)accept.disabled=cancel.disabled=false;
+    }
+   };
+  }
+  if(running){
+   section.updateTimer=setTimeout(()=>{
+    if(section.isConnected&&key()==="settings")showUpdates(section,{watchUntil:Date.now()+120000});
+   },3000);
+  }
+ }catch{
+  if(section.isConnected){
+   section.innerHTML=`<h2>${uiText("Updates","Mises à jour")}</h2><p role="status">${uiText("The update status is temporarily unavailable.","L’état des mises à jour est momentanément indisponible.")}</p><button class="btn ghost">${uiText("Retry","Réessayer")}</button>`;
+   $("button",section).onclick=()=>showUpdates(section,{force:true});
+   if(watchUntil>Date.now())section.updateTimer=setTimeout(()=>showUpdates(section,{watchUntil}),3000);
+  }
+ }
+}
+
 V.settings=async el=>{
  const d=store.get("nomade.density","comfort"),c=store.get("nomade.contrast","normal");
  const seg=(label,id,attr,cur,opts)=>`<div><div class="sm u20" id="${id}">${label}</div><div class="seg" role="group" aria-labelledby="${id}">${opts.map(o=>`<button data-${attr}="${o[0]}" aria-pressed="${cur===o[0]}">${o[1]}</button>`).join("")}</div></div>`;
  el.innerHTML=head(uiText("Settings","Réglages"),uiText("Display preferences saved in this browser.","Préférences d'affichage, stockées dans ce navigateur."))+
  `<div class="grid g2"><section class="card"><h2>${uiText("Appearance","Apparence")}</h2><div class="u21">${seg(uiText("Theme","Thème"),"l-th","th",S.theme,[["auto",uiText("System","Système")],["light",uiText("Light","Clair")],["dark",uiText("Dark","Sombre")]])}${seg(uiText("Density","Densité"),"l-dn","dn",d,[["comfort",uiText("Comfortable","Confortable")],["compact",uiText("Compact","Compacte")]])}${seg(uiText("Contrast","Contraste"),"l-ct","ct",c,[["normal","Normal"],["high",uiText("High","Renforcé")]])}</div><p class="xs muted u22">${uiText("Animations follow your system’s reduced-motion preference.","Les animations respectent la préférence « réduire les animations » du système.")}</p></section>
- <section>${NA(uiText("Server configuration","Configuration serveur"),uiText("Server settings are unavailable in the console.","Les réglages serveur ne sont ni lus ni modifiables depuis l'interface."))}</section></div>`;
+ <section class="card" id="community-updates" aria-label="${uiText("Updates","Mises à jour")}"><h2>${uiText("Updates","Mises à jour")}</h2><p role="status">${uiText("Checking for updates…","Recherche de mises à jour…")}</p></section></div>`;
+ void showUpdates($("#community-updates",el));
  $$("[data-th]",el).forEach(b=>b.onclick=()=>{setTheme(b.dataset.th);render()});
  $$("[data-dn]",el).forEach(b=>b.onclick=()=>{store.set("nomade.density",b.dataset.dn);prefs();render()});
  $$("[data-ct]",el).forEach(b=>b.onclick=()=>{store.set("nomade.contrast",b.dataset.ct);prefs();render()});
@@ -529,7 +610,7 @@ async function render(){
  if(keepScroll)scrollTo(0,y);
  startAuto(k);
 }
-const appLinks=ROUTES.map(([route,label,icon])=>`<li><a href="#/${route}" data-app="${route}"><span class="app-icon">${ic(icon,24)}</span><span class="app-label">${label}</span></a></li>`).join("");
+const appLinks=ROUTES.map(([route,label,icon])=>`<li><a href="#/${route}" data-app="${route}"><span class="app-icon">${ic(icon,24)}${route==="settings"?`<span class="update-badge" hidden><span class="sr-only">${uiText("Update available","Mise à jour disponible")}</span></span>`:""}</span><span class="app-label">${label}</span></a></li>`).join("");
 $("#apps").innerHTML=appLinks;
 $("#nav").innerHTML=appLinks;
 addEventListener("hashchange",()=>{
@@ -564,4 +645,11 @@ pq.onkeydown=e=>{if(e.key==="ArrowDown"){e.preventDefault();pi=Math.min(pi+1,ite
 pal.addEventListener("click",e=>{if(e.target===pal)pal.close()});
 
 prefs();render();
+if(key()!=="settings")void refreshUpdates().catch(()=>{});
+setInterval(()=>{
+ if(document.hidden)return;
+ const section=$("#community-updates");
+ if(key()==="settings"&&section)void showUpdates(section);
+ else void refreshUpdates().catch(()=>{});
+},300000);
 api("overview").then(o=>{S.overview=o;const b=$("#env");if(b)b.querySelector("span:last-child").textContent=ENV_LABEL[o.environment]||o.environment}).catch(()=>{});

@@ -473,3 +473,7 @@ td .meter{margin:0 0 4px}
   .desktop-window { width: calc(100% - 16px); }
   .desktop-dock a { width: 65px; }
 }
+.app-icon{position:relative}
+.update-badge{position:absolute;top:-.12rem;right:-.12rem;width:.75rem;height:.75rem;border:2px solid white;border-radius:50%;background:#d82c4b}
+.update-badge .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.update-notes{white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto}

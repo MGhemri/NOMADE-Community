@@ -2,17 +2,22 @@
 
 ## In-place updates / Mise à jour sur place
 
+À partir des versions publiées par la CI, ouvrez **Réglages → Mises à jour** sur la console propriétaire. La carte indique le tag installé, son commit et les notes de la prochaine version stable. Le bouton **Installer** demande confirmation avant de redémarrer NOMADE. Le badge sur Réglages signale une version disponible.
+
+Le démarrage depuis une carte SD vierge utilise le même bootstrap. Le bootstrap choisit par défaut la dernière release stable officielle, et un Pi dont le service est déjà installé suit le parcours de mise à jour. Privilégiez le `get.sh` d'une version officielle récente.
+
+L'adoption d'une ancienne installation modifiée est une opération unique en console avec `--adopt-current=<empreinte SHA256>`. Utilisez d'abord `--check` pour relever l'empreinte, comparez les fichiers locaux avec le candidat et réintégrez les fonctionnalités nécessaires dans la release officielle. L'adoption exige les mêmes migrations SQL et les mêmes unités systemd. Le programme conserve l'ancien code et une sauvegarde root de la configuration, du coffre et de MariaDB dans le dossier de travail affiché après la mise à jour.
+
 For an existing installation, use a Community release that includes `update.sh`.
 Pour une installation existante, choisissez une release Community qui fournit `update.sh`.
 
 ```bash
-TAG='v1.0.0'
-curl -fsSL "https://raw.githubusercontent.com/nomade-project/NOMADE-Community/$TAG/get.sh" -o nomade-get.sh
-sudo bash nomade-get.sh "$TAG" --update --check
-sudo bash nomade-get.sh "$TAG" --update
+curl -fsSL https://github.com/nomade-project/NOMADE-Community/releases/latest/download/get.sh -o nomade-get.sh
+sudo bash nomade-get.sh --update --check
+sudo bash nomade-get.sh --update
 ```
 
-Le contrôle préalable exige une installation Community gérée par systemd et compare le code installé à son tag officiel. Une divergence de code, de migrations SQL ou d'unités de service demande une procédure adaptée. Vérifiez les sauvegardes avant l'opération.
+Le contrôle préalable exige une installation Community gérée par systemd et compare le code installé à son tag officiel. Une divergence de migrations SQL ou d'unités de service demande une procédure adaptée.
 
 La mise à jour prépare le code et ses dépendances, puis vérifie le démarrage et l'isolation de la console. En cas d'échec, elle remet en service le code précédent. Elle conserve la configuration, la base MariaDB, le coffre, les autorisations OAuth et les sauvegardes existantes. Le retour au code précédent ne restaure pas la base de données.
 

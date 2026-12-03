@@ -3,7 +3,7 @@ import {validateProjectMap} from './project-map.mjs';
 import {problem} from './operation-journal.mjs';
 import {identityLabel,SCOPE_LABELS} from './identity-registry.mjs';
 import {createSystemMonitor} from './system-metrics.mjs';
-import {readFileSync} from 'node:fs';
+import {installedCommunityRelease} from './community-updates.mjs';
 
 // Owner-only, read-mostly administration API consumed by the NOMADE web UI.
 // It is a separate surface from the agent MCP gateways: it is reached only
@@ -63,26 +63,15 @@ export function makeAdminApi({pool,reader:readerSrc=null,projectMap:mapSrc=null,
  // ---- Host supervision (owner only, read-only). The monitor is created lazily on first use, so
  // nothing is sampled until the owner opens the console. `system` may inject a monitor (tests, fixtures).
  const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(Error('timeout')),ms).unref())]);
- let appVersion;
- const appInfo=()=>{
-  if(appVersion!==undefined)return appVersion;
-  try{
-   const {version}=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
-   if(typeof version==='string'&&version)return appVersion=version.slice(0,32);
-  }catch{}
-  try{
-   const {tag}=JSON.parse(readFileSync(new URL('../EXPORT-MANIFEST.json',import.meta.url),'utf8'));
-   if(typeof tag==='string'&&tag)return appVersion=tag.replace(/^v/,'').slice(0,32);
-  }catch{}
-  return appVersion=null;
- };
+ let appRelease;
  let dbVersion=null,dbVersionAt=0;
  const versions=async()=>{
   if(Date.now()-dbVersionAt>600_000){
    dbVersionAt=Date.now();dbVersion=null;
    try{const r=await withTimeout(pool.query('SELECT VERSION() AS v'),2000);const v=r?.[0]?.v;if(typeof v==='string')dbVersion=clip(v,40);}catch{dbVersion=null;}
   }
-  return {app:appInfo(),database:dbVersion};
+  appRelease??=installedCommunityRelease();
+  return {app:(await appRelease).version,database:dbVersion};
  };
  // Service states come from the application itself (no systemctl, no process listing, no network probe).
  const services=async()=>{

@@ -22,7 +22,9 @@ const pool={async query(sql,params){
 },async getConnection(){throw new Error('unused');}};
 let accept=()=>true;
 const adminTokenHash=hash(randomBytes(32).toString('base64url'));
+const updateRequests=[];
 const admin=buildHomeAdmin({pool,identity,acceptRequest:req=>accept(req),secondFactor:async()=>false,adminTokenHash,
+ updates:{status:async force=>({checked:true,force:!!force}),install:async ({tag})=>{updateRequests.push(tag);return {accepted:true};}},
  source:{reader:()=>served.reader,projectMap:()=>served.projectMap,generation:()=>({commit:served.reader.commit})},
  clients:[{clientId:'nomade-home-chatgpt',agentId:'home-preview-chatgpt-reader',scopes:['mcp:read'],redirectUri:'https://chatgpt.com/connector/oauth/abc'}]});
 const server=http.createServer((req,res)=>admin.handle(req,res));
@@ -51,6 +53,19 @@ test('admin UI configuration is exact, separate from the OAuth owner credential 
 test('routing: only exact admin paths are claimed; MCP, OAuth and introspection are never claimed',()=>{
  for(const p of ['/admin','/admin/api/tree','/admin/ui/app.js','/admin/login'])assert.equal(admin.handles(p),true,p);
  for(const p of ['/vault/mcp','/token','/token/introspection','/auth','/admin/api/../mcp','/admin/api/secrets','/admin/ui/../../x','/admin/passkeys/revoke','//admin'])assert.equal(admin.handles(p),false,p);
+});
+test('installing from Settings requires the owner session, same origin, and CSRF',async()=>{
+ const path='/admin/api/install-update',body={tag:'v1.0.1'};
+ assert.equal((await call('GET','/admin/api/updates',{session:false})).status,401);
+ assert.deepEqual((await call('GET','/admin/api/updates')).json,{checked:true,force:false});
+ assert.deepEqual((await post('/admin/api/check-updates',{})).json,{checked:true,force:true});
+ assert.equal((await call('POST',path,{body,session:false,headers:{origin:identity.origin}})).status,401);
+ assert.equal((await call('POST',path,{body,headers:{origin:identity.origin}})).status,403);
+ assert.equal((await call('POST',path,{body,headers:{origin:'https://foreign.invalid','x-aimh-csrf':csrf(token)}})).status,403);
+ assert.equal((await call('GET',path)).status,404);
+ assert.deepEqual(updateRequests,[]);
+ assert.equal((await post(path,body)).status,202);
+ assert.deepEqual(updateRequests,['v1.0.1']);
 });
 test('the Home listener accepts only the two language preferences and preserves API guards',async()=>{
  const selected=await call('GET','/admin?lang=fr',{headers:{'sec-fetch-site':'same-origin'}});

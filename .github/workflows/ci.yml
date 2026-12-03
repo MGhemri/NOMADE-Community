@@ -39,6 +39,12 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Validate installer and service scripts
+        run: |
+          for file in install.sh get.sh update.sh scripts/nomade-update-worker.sh scripts/publish-community-release.sh; do
+            bash -n "$file" || exit
+          done
+          systemd-analyze verify deploy/systemd/nomade-update.socket 'deploy/systemd/nomade-update@.service'
       # MariaDB client tools (mariadb, mariadb-dump) for the backup/restore tests, as on a NOMADE server.
       - run: sudo apt-get update -q && sudo apt-get install -y -q mariadb-client
       # Host network on purpose: the integrated Home test creates accounts bound to
@@ -63,3 +69,20 @@ jobs:
         run: |
           if grep -E '^# skipped [1-9]' test-report.tap; then echo 'Skipped tests are not allowed in CI'; exit 1; fi
           grep -E '^# (tests|pass|fail|skipped)' test-report.tap
+  release:
+    name: Publish Community release
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'nomade-project/NOMADE-Community'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: community-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish the tested commit
+        env:
+          GH_TOKEN: ${{ secrets.NOMADE_RELEASE_TOKEN }}
+        run: bash scripts/publish-community-release.sh

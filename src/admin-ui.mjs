@@ -20,7 +20,7 @@ const files=Object.freeze({
 });
 export const ACCESS_UI_PATHS=Object.freeze(['/admin/ui/app.css','/admin/ui/assets/nomade-access-logo.png']);
 export const UI_PATHS=Object.freeze(Object.keys(files));
-export const ADMIN_API_PATHS=Object.freeze(['overview','projects','tree','agents','activity','system','proposals','passkeys','note','propose','revoke-agent'].map(n=>'/admin/api/'+n));
+export const ADMIN_API_PATHS=Object.freeze(['overview','projects','tree','agents','activity','system','updates','check-updates','install-update','proposals','passkeys','note','propose','revoke-agent'].map(n=>'/admin/api/'+n));
 const fingerprint=body=>createHash('sha256').update(body).digest('hex').slice(0,32);
 export function loadUiAssets(dir=new URL('../ui/',import.meta.url), paths=UI_PATHS){
  const map=new Map();

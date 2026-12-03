@@ -9,7 +9,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
 
 REPO='https://github.com/nomade-project/NOMADE-Community.git'
-DEFAULT_REF='v1.0.0'
+RELEASES='https://github.com/nomade-project/NOMADE-Community/releases'
 DEST='/usr/local/src/NOMADE-Community'
 MARKER='.nomade-get'
 
@@ -18,19 +18,33 @@ case "${LANG:-}" in fr*) fr=1;; esac
 say() { if ((fr)); then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
 die() { printf '\nNOMADE: %s\n' "$*" >&2; exit 1; }
 
-ref=$DEFAULT_REF
+ref=''
 check=0
 update=0
+adopt=''
 extra=()
 for arg in "$@"; do
   if [[ $arg == --check ]]; then check=1
   elif [[ $arg == --update ]]; then update=1
+  elif [[ $arg =~ ^--adopt-current=([a-f0-9]{64})$ ]]; then adopt=${BASH_REMATCH[1]}
   elif [[ $arg == --private ]]; then extra+=(--private)
   elif [[ $arg =~ ^[0-9a-f]{40}$ || $arg =~ ^v[0-9][0-9A-Za-z._-]{0,40}$ ]]; then ref=$arg
   else die "Usage: sudo bash -c \"\$(curl -fsSL <URL>)\" nomade [<tag v1.2.3 | 40-hex commit>] [--check] [--private | --update]"
   fi
 done
+if ((!update)) && [[ -d /opt/nomade/current && -f /etc/nomade/config.json ]] &&
+   [[ $(systemctl show -p WorkingDirectory --value nomade-home.service) == /opt/nomade/current ]]; then
+  update=1
+fi
 if ((update)) && (("${#extra[@]}")); then die '--update cannot change network settings.'; fi
+[[ -z $adopt || $update == 1 ]] || die '--adopt-current applies only to existing installations.'
+if [[ -z $ref ]]; then
+  latest=$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --max-time 20 --output /dev/null --write-out '%{url_effective}' "$RELEASES/latest")
+  [[ $latest =~ ^https://github\.com/nomade-project/NOMADE-Community/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+)$ ]] ||
+    die 'Could not identify the latest stable NOMADE Community release.'
+  ref=${BASH_REMATCH[1]}
+fi
 [[ $ref =~ ^[0-9a-f]{40}$ || $ref =~ ^v[0-9][0-9A-Za-z._-]{0,40}$ ]] || die 'This script has no release reference yet; pass a tag or a full commit hash.'
 
 problems=0
@@ -39,7 +53,7 @@ problem() { # fatal in a real run, a warning with --check
 }
 
 [[ $EUID == 0 ]] || problem 'Run as an administrator: sudo bash -c "$(curl -fsSL <URL>)" nomade'
-[[ -t 0 && -t 1 ]] || problem 'An interactive terminal is required (do not pipe this script into bash).'
+if ((!update)); then [[ -t 0 && -t 1 ]] || problem 'An interactive terminal is required (do not pipe this script into bash).'; fi
 [[ $(cat /proc/1/comm 2>/dev/null) == systemd ]] || problem 'A systemd host is required.'
 if [[ -r /etc/os-release ]]; then
   . /etc/os-release
@@ -90,12 +104,22 @@ if [[ $ref =~ ^[0-9a-f]{40}$ && $sha != "$ref" ]]; then die 'Downloaded commit d
 for f in install.sh EXPORT-MANIFEST.json app-home-connector.mjs; do
   [[ -f $work/$f ]] || die "Missing $f: this is not a NOMADE community checkout."
 done
+if [[ $ref =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  if [[ $ref != v1.0.0 ]]; then
+    manifest=$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+      --max-time 20 "$RELEASES/download/$ref/nomade-release.json")
+    [[ $manifest == "{\"tag\":\"$ref\",\"commit\":\"$sha\"}" ]] ||
+      die 'The downloaded commit does not match the published release manifest.'
+  fi
+  printf '{"tag":"%s","commit":"%s"}\n' "$ref" "$sha" > "$work/release-info.json"
+fi
 if ((update)); then
   [[ -f $work/update.sh ]] || die 'This release does not support in-place updates.'
   bash -n "$work/update.sh" || die 'update.sh failed its syntax check.'
   if ((problems)); then exit 1; fi
   args=()
   if ((check)); then args+=(--check); fi
+  if [[ -n $adopt ]]; then args+=("--adopt-current=$adopt"); fi
   bash "$work/update.sh" "${args[@]}"
   exit
 fi
