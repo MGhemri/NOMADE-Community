@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 import {homeConnectorIdentity, parseAntigravityHomeClient, parseChatGptHomeClient, parseClaudeHomeClient} from '../src/home-connector-identity.mjs';
 import {HOME_PROPOSERS} from '../src/home-propose-profile.mjs';
+import {homeReaderAuthorizationScopes, parseHomeSessionRefresh} from '../src/home-session-refresh.mjs';
 
 // Allow-list connection settings. Never copy the server configuration, activation pins or credentials.
 export function clientProfiles(config) {
@@ -14,6 +15,7 @@ export function clientProfiles(config) {
     claude: parseClaudeHomeClient(config.claudeClient),
     antigravity: parseAntigravityHomeClient(config.antigravityClient)
   };
+  const refresh = parseHomeSessionRefresh(config.sessionRefresh, readers);
   const proposerNames = config.propose?.enabled === true ? config.propose.identities ?? ['chatgpt'] : [];
   if (!Array.isArray(proposerNames) || new Set(proposerNames).size !== proposerNames.length ||
       proposerNames.some(name => !Object.hasOwn(readers, name) || !readers[name])) throw Error('Proposal identities must be configured readers');
@@ -25,7 +27,7 @@ export function clientProfiles(config) {
       url, transport: 'streamable-http',
       oauth: {clientId, redirectUri: reader.redirectUri, scope, pkce: true, issuer: identity.origin}
     });
-    const read = thatClient(reader.clientId, identity.resource, 'mcp:read');
+    const read = thatClient(reader.clientId, identity.resource, homeReaderAuthorizationScopes(refresh, reader.clientId).join(' '));
     const propose = proposerNames.includes(name) ? thatClient(HOME_PROPOSERS[name].client, identity.proposeResource, 'mcp:propose') : null;
     files.set(name + '/connector.json', {read, ...(propose ? {propose} : {})});
     if (name === 'antigravity') {

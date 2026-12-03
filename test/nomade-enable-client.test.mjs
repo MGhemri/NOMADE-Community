@@ -4,6 +4,7 @@ import {mkdtemp,chmod,readFile,writeFile,lstat,symlink,rm} from 'node:fs/promise
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {enrollReader,enrollFile} from '../scripts/nomade-enable-client.mjs';
+import {HOME_SESSION_DEFAULT} from '../src/home-session-refresh.mjs';
 const base={profile:'home-connector-preview',origin:'https://nomade.example.invalid',encryptionKey:'fixture',sessionRefresh:false,adminUi:{enabled:true},documentary:{fixture:true}};
 const callback='https://chatgpt.com/connector_platform_oauth_redirect';
 test('reader enrollment preserves every other configuration field and refresh policy',()=>{
@@ -21,7 +22,15 @@ test('reader enrollment preserves every other configuration field and refresh po
   assert.equal(enrollReader(c.config,{provider}).changed,false);
  }
 });
-test('file enrollment is atomic, retains protected permissions and writes an exclusive backup',async t=>{
+test('a late reader can opt into renewal without replacing its callback or other policies',()=>{
+ const config=enrollReader(base,{provider:'chatgpt',callback}).config;
+ const {changed,config:next}=enrollReader(config,{provider:'chatgpt',sessionRefresh:true});
+ assert.equal(changed,true);
+ assert.equal(next.chatgptClient,config.chatgptClient);
+ assert.deepEqual(next.sessionRefresh,{chatgpt:HOME_SESSION_DEFAULT});
+ assert.equal(enrollReader(next,{provider:'chatgpt',sessionRefresh:true}).changed,false);
+});
+test('file enrollment is atomic, retains protected permissions and writes an exclusive backup',{skip:process.platform==='win32'&&'requires POSIX permissions'},async t=>{
  const dir=await mkdtemp(join(tmpdir(),'nomade-enroll-'));await chmod(dir,0o700);
  t.after(()=>rm(dir,{recursive:true,force:true}));
  const path=join(dir,'config.json'),raw=JSON.stringify(base);

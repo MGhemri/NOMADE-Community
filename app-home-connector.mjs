@@ -20,7 +20,7 @@ import {makeOwnerPasskeys} from './src/owner-passkeys.mjs';
 import {buildHomeAdmin, homeAdminIdentity, validateAdminUiConfig} from './src/home-admin-wiring.mjs';
 import {makeRateLimiter, parseLimits} from './src/rate-limit.mjs';
 import {makeHomeHandlers} from './src/home-listeners.mjs';
-import {parseHomeSessionRefresh} from './src/home-session-refresh.mjs';
+import {homeReaderAuthorizationScopes, parseHomeSessionRefresh} from './src/home-session-refresh.mjs';
 import {useHomeIdentityProfile} from './src/home-agent-ids.mjs';
 import {assertNoFixtureFlags, autoPublishActive, durableBannerActive, fixtureLabel, parseAutoPublish} from './src/home-consent-signals.mjs';
 import {makeServer} from './src/server.mjs';
@@ -200,7 +200,9 @@ async function start() {
       const source = {reader: () => served()?.reader ?? null, projectMap: () => served()?.projectMap ?? null, generation: () => ({commit: served()?.reader.commit ?? null})};
       // Same RP ID and TLS identity; the private origin carries the private port, so the console has its own passkey verifier.
       const adminPasskeys = makeOwnerPasskeys({pool, rpID: identity.rpID, origin: adminIdentity.origin});
-      const adminClients = [...clients.entries()].map(([clientId, c]) => ({clientId, agentId: c.id, scopes: ['mcp:read'], redirectUri: [cloud, claude, antigravity].find(x => x?.clientId === clientId)?.redirectUri}));
+      const adminClients = [...clients.entries()].map(([clientId, c]) => ({clientId, agentId: c.id,
+        scopes: homeReaderAuthorizationScopes(homeSessionRefresh, clientId),
+        redirectUri: [cloud, claude, antigravity].find(x => x?.clientId === clientId)?.redirectUri}));
       if (proposeProfile) {
         const cb = {chatgpt: cloud?.redirectUri, claude: claude?.redirectUri, antigravity: antigravity?.redirectUri};
         for (const p of proposeProfile.proposers) adminClients.push({clientId: p.client, agentId: p.agent, scopes: ['mcp:propose'], redirectUri: cb[p.who]});

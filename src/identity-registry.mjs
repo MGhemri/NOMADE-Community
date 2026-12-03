@@ -33,6 +33,8 @@ export const AGENT_IDENTITIES = Object.freeze({
 });
 
 export const SCOPE_LABELS = Object.freeze({
+  'openid': 'Identifier le compte',
+  'offline_access': 'Renouveler la session',
   'mcp:read': 'Lire les notes approuvées',
   'mcp:propose': 'Déposer des brouillons privés',
   'mcp:handoff': 'Relayer des missions',

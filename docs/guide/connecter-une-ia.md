@@ -27,6 +27,17 @@ Pour Claude ou Antigravity non configurés, remplacez `chatgpt --callback ...` p
 
 On the NOMADE server, use the owner enrollment command above instead of re-running the initial setup. For an unconfigured Claude or Antigravity reader, supply `claude` or `antigravity` without a callback. Existing secrets, vault and policies are preserved; a protected configuration backup is created. Existing callbacks are never overwritten.
 
+### Renouveler la session de lecture
+
+Pour un lecteur ChatGPT déjà configuré, activez le renouvellement avec la commande suivante.
+
+```bash
+sudo node /opt/nomade/current/scripts/nomade-enable-client.mjs chatgpt --session-refresh
+sudo systemctl restart nomade-home
+```
+
+Téléchargez de nouveau le plugin depuis le tableau de bord et reconnectez le lecteur. Si vous configurez OAuth manuellement, demandez `mcp:read openid offline_access`. L’autorisation est révocable, valable au maximum 14 jours et expire après 7 jours d’inactivité avec les valeurs par défaut. Ce réglage s’applique à la lecture.
+
 ## Première connexion
 
 1. Ajoutez NOMADE comme connecteur MCP dans votre assistant, avec l'adresse ci-dessus.

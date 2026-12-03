@@ -8,9 +8,9 @@ import {dirname,isAbsolute} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 import {homeConnectorIdentity,parseChatGptHomeClient,parseClaudeHomeClient,parseAntigravityHomeClient,claudeClientId,antigravityClientId} from '../src/home-connector-identity.mjs';
-import {parseHomeSessionRefresh} from '../src/home-session-refresh.mjs';
+import {HOME_SESSION_DEFAULT,parseHomeSessionRefresh} from '../src/home-session-refresh.mjs';
 
-export function enrollReader(config,{provider,callback}){
+export function enrollReader(config,{provider,callback,sessionRefresh=false}){
  if(config?.profile!=='home-connector-preview')throw Error('Existing Home configuration required');
  homeConnectorIdentity(config.origin);
  if(!['chatgpt','claude','antigravity'].includes(provider))throw Error('Unknown provider');
@@ -19,17 +19,16 @@ export function enrollReader(config,{provider,callback}){
  const parsers={chatgpt:parseChatGptHomeClient,claude:parseClaudeHomeClient,antigravity:parseAntigravityHomeClient};
  const readers={chatgpt:parseChatGptHomeClient(config.chatgptClient),claude:parseClaudeHomeClient(config.claudeClient),antigravity:parseAntigravityHomeClient(config.antigravityClient)};
  parseHomeSessionRefresh(config.sessionRefresh,readers);
- const candidate=provider==='chatgpt'?{clientId:'nomade-home-chatgpt',redirectUri:callback}
+ const existing=config[key];
+ const candidate=provider==='chatgpt'?{clientId:'nomade-home-chatgpt',redirectUri:callback??existing?.redirectUri}
  :{clientId:provider==='claude'?claudeClientId:antigravityClientId,redirectUri:provider==='claude'?'https://claude.ai/api/mcp/auth_callback':'https://antigravity.google/oauth-callback',activation:randomBytes(16).toString('hex')};
  parsers[provider](candidate);
- if(config[key]!==undefined){
-  if(config[key].redirectUri!==candidate.redirectUri)throw Error('Existing callback differs; use the planned credential migration procedure');
-  return {changed:false,config};
- }
- // Preserve the existing session policy exactly. An added reader needs consent;
- // persistent refresh is not silently enabled on an existing installation.
- const next={...config,[key]:candidate};
- parseHomeSessionRefresh(next.sessionRefresh,{...readers,[provider]:parsers[provider](candidate)});
+ if(existing&&existing.redirectUri!==candidate.redirectUri)throw Error('Existing callback differs; use the planned credential migration procedure');
+ const enableRefresh=sessionRefresh&&!Object.hasOwn(config.sessionRefresh||{},provider);
+ if(existing&&!enableRefresh)return {changed:false,config};
+ const next={...config,[key]:existing??candidate};
+ if(enableRefresh)next.sessionRefresh={...config.sessionRefresh,[provider]:{...HOME_SESSION_DEFAULT}};
+ parseHomeSessionRefresh(next.sessionRefresh,{...readers,[provider]:parsers[provider](next[key])});
  return {changed:true,config:next};
 }
 
@@ -64,9 +63,9 @@ export async function enrollFile(path,options){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
-  const {values,positionals}=parseArgs({allowPositionals:true,options:{config:{type:'string',default:'/etc/nomade/config.json'},callback:{type:'string'}}});
-  if(positionals.length!==1)throw Error('Usage: nomade-enable-client.mjs chatgpt|claude|antigravity [--callback URL] [--config FILE]');
-  const result=await enrollFile(values.config,{provider:positionals[0],callback:values.callback});
-  console.log(result.changed?'Reader enrolled. Protected backup: '+result.backup+'. Restart NOMADE to apply the change.':'Reader already enrolled. No change made.');
+  const {values,positionals}=parseArgs({allowPositionals:true,options:{config:{type:'string',default:'/etc/nomade/config.json'},callback:{type:'string'},'session-refresh':{type:'boolean'}}});
+  if(positionals.length!==1)throw Error('Usage: nomade-enable-client.mjs chatgpt|claude|antigravity [--callback URL] [--session-refresh] [--config FILE]');
+  const result=await enrollFile(values.config,{provider:positionals[0],callback:values.callback,sessionRefresh:values['session-refresh']});
+  console.log(result.changed?'Reader settings saved. Protected backup: '+result.backup+'. Restart NOMADE to apply the change.':'Reader settings already match. No change made.');
  }catch{console.error('Enrollment refused. Check provider, exact callback and protected configuration. No credentials were printed.');process.exitCode=1;}
 }
