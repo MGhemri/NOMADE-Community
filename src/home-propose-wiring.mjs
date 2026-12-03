@@ -11,7 +11,7 @@ export const HOME_PROPOSE_ROUTES = Object.freeze(new Map([
   ['/.well-known/oauth-protected-resource/vault/propose/mcp', '/.well-known/oauth-protected-resource/vault/mcp']
 ]));
 
-export function buildHomeProposer({profile, identity, authorization, introspection, pool, encryptionKey, repoDir, current, generationConsent, projectMap, limitActor = null}) {
+export function buildHomeProposer({profile, identity, authorization, introspection, pool, encryptionKey, repoDir, current, generationConsent, projectMap, limitActor = null, agentMemory = null, memoryProposers = []}) {
   if (!profile || !identity?.proposeResource) throw Error('Home proposal profile and identity required');
   const oauth = createOAuthResource({
     issuer: authorization.issuer, introspectionClientId: introspection.clientId, introspectionClientSecret: introspection.clientSecret,
@@ -19,7 +19,7 @@ export function buildHomeProposer({profile, identity, authorization, introspecti
     internalIntrospect: authorization.introspect, homeConnectorOrigin: identity.origin, homeProposer: true
   });
   const tools = openHomeProposeGateway({
-    profile, pool, encryptionKey, reader: verifiedTreeReader({repoDir, current}), authenticateRequest: oauth.authenticate,
+    profile: {...profile, proposers: [...profile.proposers, ...memoryProposers]}, agentMemory, pool, encryptionKey, reader: verifiedTreeReader({repoDir, current}), authenticateRequest: oauth.authenticate,
     // The OAuth store is the only authority: no manual registry in the connected path.
     authorization: oauthGrantAuthority({pool, consentNow: generationConsent}), generationConsent, projectMap,
     // Receipts come only from the generation actually served (attested), never from the runner directly.
@@ -30,6 +30,7 @@ export function buildHomeProposer({profile, identity, authorization, introspecti
   return {
     handles: url => HOME_PROPOSE_ROUTES.has(url),
     handle(req, res) { req.url = HOME_PROPOSE_ROUTES.get(req.url); return handler(req, res); },
+    tools,
     gateway
   };
 }

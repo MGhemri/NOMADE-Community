@@ -10,7 +10,9 @@ Générez les réglages de connexion pour les clients activés sur votre instanc
 sudo node scripts/nomade-client-profiles.mjs --config /etc/nomade/config.json --out /tmp/nomade-clients
 ```
 
-Chaque dossier contient un `connector.json` avec l'adresse, le client OAuth, le retour et le scope à reporter dans l'interface de l'assistant. Pour Antigravity, le dossier fournit aussi une configuration `mcp_config.json`. Un profil de dépôt est généré uniquement si son identité est activée dans la configuration serveur. Les profils excluent les secrets et les clés privées du serveur.
+Chaque dossier contient un `connector.json` avec l’adresse MCP, le client OAuth, le retour et les permissions à reporter dans l’interface de l’assistant. Sur une installation automatique, utilisez le profil `memory` pour lire et déposer avec une seule connexion. Pour Antigravity, `mcp_config.json` fournit une seule entrée NOMADE. Les profils excluent les secrets et les clés privées du serveur.
+
+Dans **Agents → Droits d’écriture**, le propriétaire peut choisir un assistant ou les trois, autoriser les dépôts et la création de projets, limiter le périmètre documentaire et fixer les quotas. La création est désactivée par défaut sur une installation neuve. Les règles de consentement documentaire continuent de s’appliquer.
 
 > **Claude** : un guide dédié, avec le plugin NOMADE, est disponible : [Connecter Claude](connecter-claude.md). Kits prêts à l'emploi pour [ChatGPT](../../plugins/chatgpt/README.md) et [Antigravity](../../plugins/antigravity/README.md).
 

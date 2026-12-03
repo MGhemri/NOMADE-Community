@@ -192,7 +192,7 @@ export async function openHomeContextGateway({profile, readProfile, indexDirecto
     async authenticateRequest(req) {
       const granted = await authenticateRequest(req);
       if (!granted) return null;
-      const actor = {id:granted.id, clientId:granted.clientId, scopes:[...granted.scopes]};
+      const actor = Object.defineProperty({id:granted.id, clientId:granted.clientId, scopes:[...granted.scopes]}, 'grantRef', {value:granted.grantRef});
       // First authorization already happened for this request. Re-introspect
       // through the same Home policy before returning the derived result.
       let firstCheck = true;

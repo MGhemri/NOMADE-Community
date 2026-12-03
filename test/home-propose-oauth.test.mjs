@@ -22,6 +22,7 @@ import {selectRoute} from '../src/http-routes.mjs';
 import {PROPOSER_IDENTITIES} from '../src/doc-applier.mjs';
 import {makeServer} from '../src/server.mjs';
 import {homeConnectorIdentity} from '../src/home-connector-identity.mjs';
+import {composeHomeMemoryTools} from '../src/home-memory-tools.mjs';
 import {buildHomeProposer} from '../src/home-propose-wiring.mjs';
 import {vaultSpecs} from '../src/approved-vault-memory.mjs';
 import {proposalSpecs} from '../src/vault-proposals.mjs';
@@ -118,20 +119,28 @@ test('Home proposals: separate client, audience, consent and catalogue; revocati
   const servers = [];
   t.after(async () => { for (const s of servers) await new Promise(r => s.close(r)); db.close(); await rm(w.root, {recursive: true, force: true}); });
   const documentary = documentaryConfig({documentary: w.cfg}, cloud);
-  const propose = homeProposeConfig({propose: {enabled: true, store: 'mariadb', documentaryConsent: documentary.consent, policyVersion: 'p1', maxDrafts: 2}}, cloud, documentary);
+  const propose = homeProposeConfig({propose: {enabled: true, store: 'mariadb', documentaryConsent: documentary.consent, policyVersion: 'p1', maxDrafts: 3}}, cloud, documentary);
   const {privateKey} = generateKeyPairSync('rsa', {modulusLength: 2048});
   const options = {pool, port: 443, ...demoLocal, scopes: ['mcp:read'], secure: true, acceptRequest: () => true, homeConnectorOrigin: home, homeChatGptClient: cloud,
     secondFactor: async otp => otp === '123456', ownerCredentialHash: sha(owner), encryptionKey: randomBytes(32), cookieKey: token(), csrfKey: randomBytes(32),
     jwks: {keys: [{...privateKey.export({format: 'jwk'}), use: 'sig', alg: 'RS256', kid: 'fixture'}]}, introspectionClientId: 'fixture-introspection', introspectionClientSecret: token()};
 
+  const combined = {...cloud, clientId: cloud.clientId + '-memory'};
+  let deposit = true;
   async function start({proposeConsent = propose.consent, withProposer = true} = {}) {
     const auth = makeLocalAuthorization({...options, homeDocumentConsent: documentary.consent,
-      ...(withProposer ? {homeProposeClient: {clientId: HOME_PROPOSER_CLIENT}, homeProposeConsent: proposeConsent} : {})});
+      ...(withProposer ? {homeProposeClient: {clientId: HOME_PROPOSER_CLIENT}, homeProposeConsent: proposeConsent,
+        homeMemoryClients: [{clientId: combined.clientId, readerId: cloud.clientId, proposeId: HOME_PROPOSER_CLIENT}]} : {})});
+    const clients = new Map([[cloud.clientId, {id: documentaryReader, scopes: ['mcp:read']}]]);
+    if (withProposer) clients.set(combined.clientId, {id:documentaryReader, scopes:['mcp:read','mcp:propose']});
     const readerOauth = createOAuthResource({...options, issuer: auth.issuer, internalIntrospect: auth.introspect, account: 'owner', vaultResource: true,
-      clients: new Map([[cloud.clientId, {id: documentaryReader, scopes: ['mcp:read']}]])});
-    const reader = makeServer({hosts: new Set([host]), origin: home, vaultOnly: true, memory: await homeConnectorMemory(documentary, [documentaryReader], {serviceOwnership: false}), toolSpecs: vaultSpecs, authenticateRequest: readerOauth.authenticate, resourceMetadata: readerOauth.metadata});
+      clients, homeConnectorOrigin:home, homeMemory:withProposer});
+    const readTools = {memory: await homeConnectorMemory(documentary, [documentaryReader], {serviceOwnership:false}),toolSpecs:vaultSpecs,authenticateRequest:readerOauth.authenticate};
     const proposer = withProposer ? buildHomeProposer({profile: propose, identity: homeConnectorIdentity(home), authorization: auth, introspection: {clientId: options.introspectionClientId, clientSecret: options.introspectionClientSecret},
-      pool, encryptionKey: options.encryptionKey, repoDir: w.repo, current: () => ({commit: w.commit, rootTree: w.rootTree}), generationConsent: () => documentary.consent}) : null;
+      pool, encryptionKey: options.encryptionKey, repoDir: w.repo, current: () => ({commit: w.commit, rootTree: w.rootTree}), generationConsent: () => documentary.consent,
+      memoryProposers:[{...propose.proposers[0],client:combined.clientId}], agentMemory:{read:async()=>({agents:{chatgpt:{deposit,create:false}}})}}) : null;
+    const tools = proposer ? composeHomeMemoryTools(readTools,proposer.tools,[{clientId:combined.clientId,proposer:propose.proposers[0]}]) : readTools;
+    const reader = makeServer({hosts:new Set([host]),origin:home,vaultOnly:true,...tools,resourceMetadata:readerOauth.metadata});
     const server = createServer((req, res) => {
       req.socket.encrypted = true;
       if (req.url === '/vault/mcp') return reader.listeners('request')[0](req, res);
@@ -179,22 +188,36 @@ test('Home proposals: separate client, audience, consent and catalogue; revocati
   assert.equal(result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_propose_note', proposeArgs('01_Inbox/AI_Proposals/idea-note-bb.md', {base: 'e'.repeat(40)}))).isError, true);
   assert.equal(rows(), 1);
 
-  // Quota from the profile (maxDrafts = 2).
+  // The combined client uses one audience and requires explicit proposal scope.
+  const readOnly = await authorize(client(server), owner, {c:combined,resource:readResource,scope:'mcp:read'});
+  const both = await authorize(client(server), owner, {c:combined,resource:readResource,scope:'mcp:read mcp:propose'});
+  for (const grant of [readOnly,both])
+    assert.equal(result(await call(c,'/vault/mcp',grant.access,'vault_bootstrap_memory',{})).isError ?? false,false);
+  const request = proposeArgs('01_Inbox/AI_Proposals/idea-note-cc.md',{base});
+  assert.equal(result(await call(c,'/vault/mcp',readOnly.access,'vault_propose_note',request)).isError,true);
+  assert.equal((await call(c,'/vault/propose/mcp',both.access,'vault_propose_note',request)).status,401);
+  deposit = false;
+  assert.equal(result(await call(c,'/vault/mcp',both.access,'vault_propose_note',request)).isError,true);
+  deposit = true;
+  const submitted = result(await call(c,'/vault/mcp',both.access,'vault_propose_note',request));
+  assert.equal(submitted.structuredContent?.oauth_client_id,combined.clientId,JSON.stringify(submitted));
+
+  // Quota from the profile (maxDrafts = 3).
   const report = {schema_version: 2, project_id: 'fixture', mission: 'plugin-recipe', revision: 1, at: '2026-12-02T20:00:00Z', source_ref: 'fictional test', summary: 'Report from the native tool', completed: ['Verified'], decisions: [{key:'transport', text:'MCP'}], blockers: [], next_actions: [], references: [], supersedes: []};
   const reportArgs = {report_json: JSON.stringify(report), base_commit_sha: base};
   const rejectedReport = result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_submit_report', {...reportArgs, report_json: JSON.stringify({...report, author_agent:'spoof'})}));
   assert.equal(rejectedReport.isError, true);
-  assert.equal(rows(), 1);
-  const submitted = result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_submit_report', reportArgs));
-  assert.ok(!submitted.isError, JSON.stringify(submitted));
-  const receipt = submitted.structuredContent;
+  assert.equal(rows(), 2);
+  const submittedReport = result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_submit_report', reportArgs));
+  assert.ok(!submittedReport.isError, JSON.stringify(submittedReport));
+  const receipt = submittedReport.structuredContent;
   assert.equal(receipt.target_path, buildProposal(report,{agent:HOME_PROPOSER_AGENT,baseCommit:base}).target_path);
   const replayReport = result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_submit_report', reportArgs));
   assert.equal(replayReport.structuredContent.proposal_id, receipt.proposal_id);
   const readBack = result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_get_proposal', {proposal_id:receipt.proposal_id})).structuredContent.proposal;
   assert.deepEqual(parseReportNote(readBack.content), {report, agent:HOME_PROPOSER_AGENT});
   assert.equal(result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_propose_note', proposeArgs('01_Inbox/AI_Proposals/idea-note-dd.md', {base}))).isError, true);
-  assert.equal(rows(), 2);
+  assert.equal(rows(), 3);
 
   // Real OAuth revocation (RFC 7009 on the router), no manual registry: the grant dies, the deposit is refused, the reader is unaffected.
   const second = await authorize(client(server), owner, {c: {clientId: HOME_PROPOSER_CLIENT, redirectUri: cloud.redirectUri}, resource: proposeResource, scope: 'openid mcp:propose'});

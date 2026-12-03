@@ -13,10 +13,11 @@
 // Nothing is contacted over the network. A failed cycle exits non-zero after journaling it; the timer simply retries.
 import {execFile} from 'node:child_process';
 import {lstat, readFile} from 'node:fs/promises';
-import {isAbsolute} from 'node:path';
+import {dirname, isAbsolute} from 'node:path';
 import {parseArgs} from 'node:util';
 import {promisify} from 'node:util';
 import {registryAuthorization} from '../src/doc-authorization-status.mjs';
+import {openAgentMemoryPolicy, runnerAgentMemoryPolicy} from '../src/home-agent-memory.mjs';
 import {PROPOSER_IDENTITIES, fsWriter} from '../src/doc-applier.mjs';
 import {durableFromState, homeConsentNow, homeServedActivation, runOwnerCycle, writeHomeActivation, writeRunnerHeartbeat} from '../src/doc-owner-runner.mjs';
 import {oauthGrantAuthority} from '../src/doc-grant-authority.mjs';
@@ -59,12 +60,13 @@ try {
     if (typeof c.registry !== 'string' || !isAbsolute(c.registry)) throw Error('Absolute path required: registry (fixtures only) or authorization.grants');
     authorization = registryAuthorization({file: c.registry, identities: PROPOSER_IDENTITIES});
   }
+  const memory = c.agent_memory === true ? openAgentMemoryPolicy(dirname(c.authorization.grants.refresh_state), c.service_uid) : null;
   const out = await runOwnerCycle({
     dirs: {vaultRoot: c.vault, exportDir: c.export_dir, stateDir: c.state_dir, releasesDir: c.releases_dir, runnerDir: c.runner_dir,
       serviceGid: gid ?? undefined, referenceRepo: c.reference_repo, initGit: c.init_git === true},
     policy: JSON.parse(await readFile(c.policy, 'utf8')), base: {dir: c.base_dir, pin: c.base_pin},
     exportStep: () => run(c.export_command[0], c.export_command.slice(1)), makeWriter,
-    authorization, reload, confirm, conform: durable?.conform, vaultAuthorization: c.vault_authorization ?? null
+    authorization, reload, confirm, policyForProjects: memory ? async (policy, map) => runnerAgentMemoryPolicy(policy, (await memory.read()).agents, map) : null, conform: durable?.conform, vaultAuthorization: c.vault_authorization ?? null
   }).finally(() => pool?.end());
   // Heartbeat for the consent page: only a completed cycle writes it (a refused cycle never does).
   if (typeof c.heartbeat_file === 'string' && isAbsolute(c.heartbeat_file)) await writeRunnerHeartbeat({file: c.heartbeat_file, status: out.status, gid});

@@ -25,9 +25,11 @@ export function enrollReader(config,{provider,callback,sessionRefresh=false}){
  parsers[provider](candidate);
  if(existing&&existing.redirectUri!==candidate.redirectUri)throw Error('Existing callback differs; use the planned credential migration procedure');
  const enableRefresh=sessionRefresh&&!Object.hasOwn(config.sessionRefresh||{},provider);
- if(existing&&!enableRefresh)return {changed:false,config};
+ const addMemory=config.agentMemory===true&&config.propose?.enabled===true&&!(config.propose.identities??[]).includes(provider);
+ if(existing&&!enableRefresh&&!addMemory)return {changed:false,config};
  const next={...config,[key]:existing??candidate};
  if(enableRefresh)next.sessionRefresh={...config.sessionRefresh,[provider]:{...HOME_SESSION_DEFAULT}};
+ if(addMemory)next.propose={...config.propose,identities:[...config.propose.identities,provider],projectInitIdentities:[...(config.propose.projectInitIdentities??[]),provider]};
  parseHomeSessionRefresh(next.sessionRefresh,{...readers,[provider]:parsers[provider](next[key])});
  return {changed:true,config:next};
 }

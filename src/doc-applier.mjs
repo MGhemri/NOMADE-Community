@@ -9,7 +9,7 @@ import {assertDisjoint, assertPrivateDir, withDocLock} from './doc-lock.mjs';
 import {sealWriter} from './doc-writer-contract.mjs';
 import {PROPOSAL_ROOT, REPORTS_ROOT, parseReportNote, reportId} from './doc-report.mjs';
 import {safeReadSourceFile, validVaultRelPath, GOVERNANCE_PATHS} from './vault-sync-pilot.mjs';
-import {HOME_PROPOSER_IDENTITIES} from './home-agent-ids.mjs';
+import {HOME_PROPOSER_IDENTITIES, isHomeMemoryClient} from './home-agent-ids.mjs';
 import {MAX_PROJECTS, SYSTEM_PROJECT_ID, validateProjectMap} from './project-map.mjs';
 import {parseProjectInit, projectExists, projectInitPrefix} from './project-init.mjs';
 import {MAX_APPROVED_BYTES, MAX_APPROVED_NOTES} from './home-documentary-reader.mjs';
@@ -52,10 +52,12 @@ export function validatePolicy(p) {
   const pub = p.publication;
   if (pub !== undefined && (!Array.isArray(pub.projects) || pub.projects.some(x => !Object.hasOwn(p.projects, x)) || !Number.isSafeInteger(pub.retain_per_project) || pub.retain_per_project < 1 || pub.retain_per_project > 30)) fail('publication');
   const creation = p.project_creation;
-  if (creation !== undefined && (!creation || Object.keys(creation).sort().join() !== 'agents,max_per_day' ||
+  if (creation !== undefined && (!creation || Object.keys(creation).some(key => !['agents','max_per_day','limits'].includes(key)) ||
       !Array.isArray(creation.agents) || new Set(creation.agents).size !== creation.agents.length ||
       creation.agents.some(agent => !Object.hasOwn(HOME_PROPOSER_IDENTITIES, agent)) ||
-      !Number.isSafeInteger(creation.max_per_day) || creation.max_per_day < 1 || creation.max_per_day > 20)) fail('project creation');
+      !Number.isSafeInteger(creation.max_per_day) || creation.max_per_day < 1 || creation.max_per_day > 20 ||
+      (creation.limits !== undefined && (!creation.limits || typeof creation.limits !== 'object' || Array.isArray(creation.limits) ||
+        Object.entries(creation.limits).some(([agent, limit]) => !creation.agents.includes(agent) || !Number.isSafeInteger(limit) || limit < 1 || limit > 20))))) fail('project creation');
   return p;
 }
 
@@ -206,7 +208,7 @@ export async function applyDocumentProposals({exportDir, policy, vaultRoot, stat
     if (createsProject ? (!requireGrantProof || !isAgentActive || !creation?.agents.includes(agent) || !projectContext) : !grant) {
       return reject(createsProject ? 'project_creation_not_allowed' : 'agent_not_allowed');
     }
-    if (Object.hasOwn(identities, agent) ? (entry.oauth_client_id !== undefined && entry.oauth_client_id !== identities[agent]) : entry.oauth_client_id !== undefined) return reject('client_identity_mismatch');
+    if (Object.hasOwn(identities, agent) ? (entry.oauth_client_id !== undefined && entry.oauth_client_id !== identities[agent] && !isHomeMemoryClient(agent, entry.oauth_client_id)) : entry.oauth_client_id !== undefined) return reject('client_identity_mismatch');
     if (!Object.hasOwn(identities, agent)) return reject('unknown_proposer_identity');
     let note;
     try { note = await safeReadSourceFile(exportReal, entry.exported_file, 40000); } catch { return reject('export_unreadable'); }
@@ -237,7 +239,7 @@ export async function applyDocumentProposals({exportDir, policy, vaultRoot, stat
           capacity.bytes + pending.reduce((total, event) => total + event.bytes, 0) + note.bytes > MAX_APPROVED_BYTES) {
         return reject('project_snapshot_full');
       }
-      if (prior.filter(event => event.agent === agent && day(event.ts) === day(now().toISOString())).length >= creation.max_per_day) return reject('project_creation_quota');
+      if (prior.filter(event => event.agent === agent && day(event.ts) === day(now().toISOString())).length >= (creation.limits?.[agent] ?? creation.max_per_day)) return reject('project_creation_quota');
       return {type: 'accept', path: spec.path, project: spec.id, operation: 'project-init', buffer: note.raw};
     }
     let parsed;

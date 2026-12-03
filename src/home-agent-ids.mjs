@@ -18,6 +18,14 @@ const profiles = Object.freeze({
 export const HOME_IDENTITY_PROFILES = profiles;
 export const HOME_PROPOSER_CLIENTS = Object.freeze({chatgpt: 'nomade-home-chatgpt-proposer', claude: 'nomade-home-claude-proposer', antigravity: 'nomade-home-antigravity-proposer'});
 
+export const HOME_MEMORY_CLIENTS = Object.freeze(Object.fromEntries(
+  Object.keys(HOME_PROPOSER_CLIENTS).map(name => [name, 'nomade-home-' + name + '-memory'])));
+
+export function isHomeMemoryClient(agent, client) {
+  return Object.values(profiles).some(profile => Object.entries(profile.proposer)
+    .some(([name, id]) => agent === id && client === HOME_MEMORY_CLIENTS[name]));
+}
+
 // Every Home proposer identity of BOTH profiles, mapped to its OAuth client. Safe to
 // accept both: the actor id is always derived by the server from the client.
 export const HOME_PROPOSER_IDENTITIES = Object.freeze(Object.fromEntries(Object.values(profiles).flatMap(p =>

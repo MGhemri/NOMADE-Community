@@ -38,9 +38,9 @@ export function homeAdminIdentity(identity,privatePort){
  return Object.freeze({rpID:identity.rpID,port:privatePort,host,origin:'https://'+host});
 }
 
-export function buildHomeAdmin({pool,identity,acceptRequest,secondFactor,passkeys=null,adminTokenHash,source,clients=[],assets=loadUiAssets(),clock,ownerTotpKey=null,publicOrigin=null,encryptionKey=null,updates=makeCommunityUpdates()}){
+export function buildHomeAdmin({pool,identity,acceptRequest,secondFactor,passkeys=null,adminTokenHash,source,clients=[],assets=loadUiAssets(),clock,ownerTotpKey=null,publicOrigin=null,encryptionKey=null,agentMemory=null,updates=makeCommunityUpdates()}){
  if(!identity?.host||typeof source?.reader!=='function'||typeof source?.projectMap!=='function')throw Error('Home identity and live documentary source required');
- const api=makeAdminApi({pool,reader:source.reader,projectMap:source.projectMap,proposals:null,proposalsPolicy:'home_requires_agent_grant',generation:source.generation??null,clients,environment:'home',publicOrigin,grantStatus:encryptionKey?makeAdminGrantStatus({pool,encryptionKey,...(clock?{clock}:{})}):null,grantRevoke:encryptionKey?makeAdminGrantRevoker({pool,encryptionKey,...(clock?{clock}:{})}):null});
+ const api=makeAdminApi({pool,reader:source.reader,projectMap:source.projectMap,proposals:null,proposalsPolicy:'home_requires_agent_grant',generation:source.generation??null,clients,environment:'home',publicOrigin,agentMemory,grantStatus:encryptionKey?makeAdminGrantStatus({pool,encryptionKey,...(clock?{clock}:{})}):null,grantRevoke:encryptionKey?makeAdminGrantRevoker({pool,encryptionKey,...(clock?{clock}:{})}):null});
  const console_=makeLocalAdminConsole({pool,adminTokenHash,port:identity.port,secure:true,acceptRequest,secondFactor,passkeys,ui:{api,assets,updates},publicHost:identity.host,environmentLabel:null,ownerTotpKey,...(clock?{clock}:{})});
  const handler=console_.server.listeners('request')[0];
  const routes=new Set([...base,...UI_PATHS,...ADMIN_API_PATHS,...(passkeys?['/admin/passkeys/options','/admin/passkeys/verify','/admin/passkeys/revoke','/admin/login/passkey/options','/admin/login/passkey/verify']:[])]);

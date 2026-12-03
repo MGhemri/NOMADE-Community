@@ -21,7 +21,9 @@ import {buildHomeAdmin, homeAdminIdentity, validateAdminUiConfig} from './src/ho
 import {makeRateLimiter, parseLimits} from './src/rate-limit.mjs';
 import {makeHomeHandlers} from './src/home-listeners.mjs';
 import {homeReaderAuthorizationScopes, parseHomeSessionRefresh} from './src/home-session-refresh.mjs';
-import {useHomeIdentityProfile} from './src/home-agent-ids.mjs';
+import {composeHomeMemoryTools} from './src/home-memory-tools.mjs';
+import {openAgentMemoryPolicy} from './src/home-agent-memory.mjs';
+import {HOME_MEMORY_CLIENTS, useHomeIdentityProfile} from './src/home-agent-ids.mjs';
 import {assertNoFixtureFlags, autoPublishActive, durableBannerActive, fixtureLabel, parseAutoPublish} from './src/home-consent-signals.mjs';
 import {makeServer} from './src/server.mjs';
 
@@ -81,6 +83,10 @@ async function start() {
   const proposeProfile = homeProposeConfig(config, cloud, documentary, {deferBinding: process.env.NOMADE_HOME_REFRESH_DIR !== undefined, claude, antigravity});
   const proposeDirectory = process.env.NOMADE_HOME_PROPOSE_DIR, referenceRepo = process.env.NOMADE_HOME_REFERENCE_REPO;
   const refreshDirectory = process.env.NOMADE_HOME_REFRESH_DIR;
+  if (config.agentMemory !== undefined && (config.agentMemory !== true || !proposeProfile || !isAbsolute(refreshDirectory ?? '')))
+    throw Error('Native assistant memory requires the publication runner and a proposal profile');
+  const agentMemory = config.agentMemory ? openAgentMemoryPolicy(refreshDirectory) : null;
+  if (agentMemory) await agentMemory.read();
   if (proposeDirectory !== undefined) throw Error('The manual proposal authorization registry no longer exists: authorization comes from the OAuth grant');
   if (proposeProfile && (!isAbsolute(referenceRepo ?? '') || !documentary)) throw Error('Home proposals need a reference repository and a documentary profile');
   if (!proposeProfile && !config.durable && referenceRepo !== undefined) throw Error('Home proposal paths without a proposal profile');
@@ -106,6 +112,8 @@ async function start() {
   if (cloud) clients.set(cloud.clientId, {id:documentaryReader, scopes});
   if (claude) clients.set(claude.clientId, {id:claudeDocumentaryReader, scopes});
   if (antigravity) clients.set(antigravity.clientId, {id:antigravityDocumentaryReader, scopes});
+  const memoryClients = agentMemory ? proposeProfile.proposers.map(p => ({clientId: HOME_MEMORY_CLIENTS[p.who], readerId: {chatgpt: cloud, claude, antigravity}[p.who].clientId, proposeId: p.client, proposer: p})) : [];
+  for (const {clientId, readerId} of memoryClients) clients.set(clientId, {...clients.get(readerId), scopes: ['mcp:read','mcp:propose']});
   const memory = indexDirectory === undefined
     ? await homeConnectorMemory(documentary,[...clients.values()].map(client => client.id)) : null;
   let snapshotService = null;
@@ -132,7 +140,7 @@ async function start() {
       secondFactor, passkeys,
       homeConnectorOrigin: identity.origin, homeChatGptClient: config.chatgptClient,
       homeDocumentary: Boolean(documentary),
-      homeSessionRefresh,
+      homeSessionRefresh, homeMemoryClients: memoryClients,
       // Functions under a controlled snapshot refresh, so a new generation moves each reader's consent (existing grants then stop applying).
       homeDocumentConsent: consentOf('chatgpt', documentary?.chatgptConsent),
       homeClaudeClient: config.claudeClient, homeClaudeConsent: consentOf('claude', documentary?.claudeConsent),
@@ -150,7 +158,7 @@ async function start() {
     });
     const oauth = createOAuthResource({issuer: authorization.issuer, introspectionClientId: resourceClient,
       introspectionClientSecret: config.introspectionSecret, clients, account: 'owner', secure: true, vaultResource: true,
-      internalIntrospect: authorization.introspect, homeConnectorOrigin: identity.origin});
+      internalIntrospect: authorization.introspect, homeConnectorOrigin: identity.origin, homeMemory: Boolean(agentMemory)});
     let tools = {memory, toolSpecs:vaultSpecs, authenticateRequest:oauth.authenticate};
     if (indexDirectory !== undefined) {
       const {openHomeContextGateway} = await import('./src/home-context-gateway.mjs');
@@ -190,7 +198,8 @@ async function start() {
         pool, encryptionKey:Buffer.from(config.encryptionKey, 'base64url'), repoDir:referenceRepo,
         current:snapshotService ? () => snapshotService.current() : () => ({commit:documentary.commit, rootTree, receipts:pinnedReceipts}),
         generationConsent:() => snapshotService ? snapshotService.consent() : documentary.consent,
-        projectMap:() => (snapshotService ? snapshotService.documentary() : tools.documentary ?? uiProjection)?.projectMap, limitActor});
+        projectMap:() => (snapshotService ? snapshotService.documentary() : tools.documentary ?? uiProjection)?.projectMap, limitActor, agentMemory,
+        memoryProposers: memoryClients.map(({clientId, proposer}) => ({...proposer, client: clientId, projectInit: true}))});
     }
     let admin = null;
     if (adminUi) {
@@ -200,16 +209,17 @@ async function start() {
       const source = {reader: () => served()?.reader ?? null, projectMap: () => served()?.projectMap ?? null, generation: () => ({commit: served()?.reader.commit ?? null})};
       // Same RP ID and TLS identity; the private origin carries the private port, so the console has its own passkey verifier.
       const adminPasskeys = makeOwnerPasskeys({pool, rpID: identity.rpID, origin: adminIdentity.origin});
-      const adminClients = [...clients.entries()].map(([clientId, c]) => ({clientId, agentId: c.id,
-        scopes: homeReaderAuthorizationScopes(homeSessionRefresh, clientId),
-        redirectUri: [cloud, claude, antigravity].find(x => x?.clientId === clientId)?.redirectUri}));
+      const configuredReaders = [cloud, claude, antigravity];
+      const adminClients = [...clients.entries()].map(([clientId, c]) => ({clientId, agentId: c.id, scopes: memoryClients.some(item => item.clientId === clientId) ? c.scopes : homeReaderAuthorizationScopes(homeSessionRefresh, clientId),
+        redirectUri: configuredReaders.find(x => x?.clientId === (memoryClients.find(item => item.clientId === clientId)?.readerId ?? clientId))?.redirectUri}));
       if (proposeProfile) {
         const cb = {chatgpt: cloud?.redirectUri, claude: claude?.redirectUri, antigravity: antigravity?.redirectUri};
         for (const p of proposeProfile.proposers) adminClients.push({clientId: p.client, agentId: p.agent, scopes: ['mcp:propose'], redirectUri: cb[p.who]});
       }
       admin = buildHomeAdmin({pool, identity: adminIdentity, acceptRequest: req => acceptsHomeConnectorRequest(req, adminIdentity), secondFactor, passkeys: adminPasskeys, adminTokenHash: adminUi.adminTokenHash, source,
-        clients: adminClients, ownerTotpKey: config.ownerTotpKey, publicOrigin: identity.origin, encryptionKey: Buffer.from(config.encryptionKey, 'base64url')});
+        clients: adminClients, agentMemory, ownerTotpKey: config.ownerTotpKey, publicOrigin: identity.origin, encryptionKey: Buffer.from(config.encryptionKey, 'base64url')});
     }
+    if (memoryClients.length) tools = composeHomeMemoryTools(tools, proposer.tools, memoryClients);
     const gateway = makeServer({hosts: new Set([identity.host]), origin: identity.origin, mode, vaultOnly: true,
       ...tools, resourceMetadata: oauth.metadata, limitActor});
     const mcp = gateway.listeners('request')[0];

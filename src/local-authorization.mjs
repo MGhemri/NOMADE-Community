@@ -56,7 +56,7 @@ function parseHomeProposeClient(client,readers){
 }
 const baseSend=send;
 
-export function makeLocalAuthorization({pool,port,clientId,redirectUri,scopes,ownerCredentialHash,encryptionKey,cookieKey,csrfKey,jwks,introspectionClientId,introspectionClientSecret,secure=false,acceptRequest,secondFactor,chatgptRedirectUri,chatgptRefreshEnabled=false,missionEnabled=false,antigravityRedirectUri,vaultEnabled=false,vaultChatgptRedirectUri,vaultAntigravityRedirectUri,vaultProposeEnabled=false,vaultClaudeProposeEnabled=false,vaultClaudeEnabled=false,vaultRelayEnabled=false,vaultAntigravityAppEnabled=false,vaultAntigravityRemoteEnabled=false,vaultClaudeCodeEnabled=false,refreshClients,passkeys=null,consentReauthSeconds=300,homeFixtureOrigin,homeConnectorOrigin,homeChatGptClient,homeDocumentConsent,homeDocumentary,homeClaudeClient,homeClaudeConsent,homeAntigravityClient,homeAntigravityConsent,homeProposeClient,homeProposeConsent,homeProposeClients,homeAutoPublish=false,homeDurable=false,homeFixture=false,homeSessionRefresh,ui=false,legacyHub=null}){
+export function makeLocalAuthorization({pool,port,clientId,redirectUri,scopes,ownerCredentialHash,encryptionKey,cookieKey,csrfKey,jwks,introspectionClientId,introspectionClientSecret,secure=false,acceptRequest,secondFactor,chatgptRedirectUri,chatgptRefreshEnabled=false,missionEnabled=false,antigravityRedirectUri,vaultEnabled=false,vaultChatgptRedirectUri,vaultAntigravityRedirectUri,vaultProposeEnabled=false,vaultClaudeProposeEnabled=false,vaultClaudeEnabled=false,vaultRelayEnabled=false,vaultAntigravityAppEnabled=false,vaultAntigravityRemoteEnabled=false,vaultClaudeCodeEnabled=false,refreshClients,passkeys=null,consentReauthSeconds=300,homeFixtureOrigin,homeConnectorOrigin,homeChatGptClient,homeDocumentConsent,homeDocumentary,homeClaudeClient,homeClaudeConsent,homeAntigravityClient,homeAntigravityConsent,homeProposeClient,homeProposeConsent,homeProposeClients,homeMemoryClients=[],homeAutoPublish=false,homeDurable=false,homeFixture=false,homeSessionRefresh,ui=false,legacyHub=null}){
  if(typeof ui!=='boolean')throw Error('Explicit UI switch required');
  // Consents may be given as a function so a controlled snapshot refresh can move them; the value is re-read on every check.
  const consentNow=v=>typeof v==='function'?v():v;
@@ -129,6 +129,16 @@ if(claude){
   if([clientId,introspectionClientId,homeClient?.clientId,claude?.clientId,antigravity?.clientId].includes(pr.clientId))throw Error('Separate Home proposal client required');
   clients.set(pr.clientId,{clientId:pr.clientId,redirectUri:pr.redirectUri,scopes:['mcp:propose'],resource:home.proposeResource});
  }
+ const homeMemory=new Map();
+ if(!Array.isArray(homeMemoryClients)||homeMemoryClients.length>3||homeMemoryClients.length&&!homeConnectorOrigin)throw Error('Invalid combined Home clients');
+ for(const pair of homeMemoryClients){
+  const {clientId: id, readerId, proposeId}=pair;
+  const reader=[homeClient,claude,antigravity].find(item=>item?.clientId===readerId);
+  const proposal=proposers.get(proposeId);
+  if(!reader||!proposal||id!==readerId+'-memory'||proposeId!==readerId+'-proposer'||clients.has(id))throw Error('Invalid combined Home client');
+  homeMemory.set(id,{readerId,proposeId});
+  clients.set(id,{clientId:id,redirectUri:reader.redirectUri,scopes:['mcp:read','mcp:propose']});
+ }
  if(cloud)clients.set(cloud.clientId,cloud);
  if(anti)clients.set(anti.clientId,anti);
  const vault=vaultClients({legacyHub,vaultEnabled,vaultChatgptRedirectUri,vaultAntigravityRedirectUri,vaultProposeEnabled,vaultClaudeProposeEnabled,vaultClaudeEnabled,vaultRelayEnabled,vaultAntigravityAppEnabled,vaultAntigravityRemoteEnabled,vaultClaudeCodeEnabled});
@@ -163,7 +173,7 @@ if(claude){
    ?new Adapter('HomePasskeyEnrollment'):null;
  const canEnroll=(d,c)=>enrollmentStore&&d.prompt.name==='login'&&homeReaders.has(c.clientId);
  const loginResult={login:{accountId:account,amr:secure?['pwd','otp']:['pwd']}};
-const documentPolicy=cid=>proposers.has(cid)?consentNow(proposers.get(cid).consent):cid===homeClient?.clientId?consentNow(homeDocumentConsent):cid===claude?.clientId?consentNow(homeClaudeConsent):cid===antigravity?.clientId?consentNow(homeAntigravityConsent):undefined;
+const documentPolicy=cid=>homeMemory.has(cid)?consentNow(proposers.get(homeMemory.get(cid).proposeId).consent):proposers.has(cid)?consentNow(proposers.get(cid).consent):cid===homeClient?.clientId?consentNow(homeDocumentConsent):cid===claude?.clientId?consentNow(homeClaudeConsent):cid===antigravity?.clientId?consentNow(homeAntigravityConsent):undefined;
  async function hasDocumentConsent(grantId,cid){
   if(!documentConsentStore)return true;
   const policy=documentPolicy(cid);
@@ -284,8 +294,9 @@ if(!grant||grant.isExpired||grant.clientId!==cid||!await hasDocumentConsent(gran
   const secretFields=recent?`<p>${uiText("Owner session verified less than","Session propriétaire vérifiée il y a moins de")} `+Math.ceil(consentReauthSeconds/60)+' min.</p>':`<label>${uiText("Owner secret credential","Identifiant secret propriétaire")}`+(documentConsentStore?'':` ${uiText("for testing","de test")}`)+'<input name="credential" type="password" maxlength="43" autocomplete="off"></label>'+(secure&&login?`<label>${uiText("Security code","Code de sécurité")}<input name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>`:'');
   const pRef=refreshPolicy.get(c.clientId);
   const persistBanner=!login&&pRef&&(!pRef.requireOfflineAccess||requested.includes('offline_access'))?`<p><strong>${uiText("Persistent session","Session persistante")}</strong> : ${uiText("automatic renewal for up to","renouvellement automatique borné à")} `+days(pRef.chainSeconds)+` ${uiText("days, with a limit of","jours maximum et")} `+days(pRef.idleSeconds)+` ${uiText("days of inactivity. You can revoke access at any time.","jours sans usage (révocable à tout moment).")}</p>`:'';
-  const isProposer=proposers.has(c.clientId);
-  const agentName=isProposer?(c.clientId===PROPOSER_ID.claude?'Claude':c.clientId===PROPOSER_ID.antigravity?'Antigravity':'ChatGPT Home'):(c===claude?'Claude':c===antigravity?'Antigravity':'ChatGPT Home');
+  const isProposer=proposers.has(c.clientId)||homeMemory.has(c.clientId)&&requested.includes('mcp:propose');
+  const clientFamily=homeMemory.get(c.clientId)?.readerId??c.clientId;
+  const agentName=[claude?.clientId,PROPOSER_ID.claude].includes(clientFamily)?'Claude':[antigravity?.clientId,PROPOSER_ID.antigravity].includes(clientFamily)?'Antigravity':'ChatGPT Home';
   const autoPublish=evalBool(homeAutoPublish);
   const durable=evalBool(homeDurable);
   const isFixture=evalBool(homeFixture)||homeFixtureOrigin!==undefined;
@@ -293,14 +304,16 @@ if(!grant||grant.isExpired||grant.clientId!==cid||!await hasDocumentConsent(gran
   const readerBanner='<p><strong>'+docKind+`</strong> ${uiText("Allow","Autoriser")} `+agentName+` ${uiText("to read approved NOMADE Home notes","à lire les notes approuvées de NOMADE Home")}`+(isFixture?` ${uiText("(test environment).","(environnement de test).")}`:'.')+'</p>';
   const proposerBanner=`<p><strong>${uiText("Draft submission.","Dépôt de brouillons.")}</strong> ${uiText("Allow","Autoriser")} `+agentName+` ${uiText("to submit encrypted private drafts","à déposer des brouillons privés chiffrés")}`
     +(autoPublish
-      ?` ${uiText("within the authorized scope. Compliant reports are applied and published automatically in shared memory. This grants no vault read access or direct edits","dans le périmètre autorisé. Les rapports conformes sont appliqués et publiés automatiquement dans la mémoire documentaire partagée. Aucun accès en lecture au coffre ni modification directe")}`
-      :`. ${uiText("The owner reviews and applies drafts manually. This grants no read access, direct vault writes or automatic publication","Aucune lecture, aucune écriture directe dans le coffre ni publication automatique : le propriétaire examine et applique manuellement")}`)
+      ?` ${uiText("within the authorized scope. Compliant reports are applied and published automatically in shared memory","dans le périmètre autorisé. Les rapports conformes sont appliqués et publiés automatiquement dans la mémoire documentaire partagée")}`
+      :homeMemory.has(c.clientId)?`. ${uiText("The owner reviews and applies drafts manually","Le propriétaire examine et applique les brouillons manuellement")}`
+        :`. ${uiText("The owner reviews and applies drafts manually. This grants no read access, direct vault writes or automatic publication","Aucune lecture, aucune écriture directe dans le coffre ni publication automatique : le propriétaire examine et applique manuellement")}`)
+    +(homeMemory.has(c.clientId)?` ${uiText("Direct edits are forbidden","Les modifications directes sont interdites")}`:autoPublish?` ${uiText("This grants no vault read access or direct edits","Aucun accès en lecture au coffre ni modification directe")}`:'')
     +` ${uiText("(you can revoke access at any time).","(révocable à tout moment).")}</p>`
-    +(proposers.get(c.clientId)?.projectInit?` <p>${uiText("Additional permission: propose new projects. Owner policy controls how they are applied.","Autorisation supplémentaire : proposer la création de projets. La politique du propriétaire contrôle l’application.")}</p>`:'');
+    +((homeMemory.has(c.clientId)||proposers.get(c.clientId)?.projectInit)?` <p>${uiText("Additional permission: propose new projects. Owner policy controls how they are applied.","Autorisation supplémentaire : proposer la création de projets. La politique du propriétaire contrôle l’application.")}</p>`:'');
   const durableBanner=durable
     ?`<p><strong>${uiText("Durable consent (approved scope)","Consentement durable (périmètre approuvé)")}</strong>${uiText(" This authorization remains valid for publications within the approved scope without new consent for each revision"," : cette autorisation est ancrée sur le périmètre approuvé et demeure valide pour les publications conformes sans nouvelle demande manuelle à chaque génération")} ${uiText("(you can revoke access at any time).","(révocable à tout moment).")}</p>`
     :`<p><strong>${uiText("Consent per revision","Consentement par génération")}</strong>${uiText(" This authorization is tied to the current document snapshot. A changed or newly published snapshot requires new owner consent."," : cette autorisation est strictement liée à la génération documentaire actuelle ; toute modification du snapshot ou nouvelle publication exigera un nouveau consentement explicite du propriétaire.")}</p>`;
-  const documentBanner=!login&&documentConsentStore?(isProposer?proposerBanner:readerBanner)+durableBanner:'';
+  const documentBanner=!login&&documentConsentStore?(isProposer?(homeMemory.has(c.clientId)?readerBanner:'')+proposerBanner:readerBanner)+durableBanner:'';
   const csp=interactionCsp(c)+(nonce?"; script-src 'nonce-"+nonce+"'; connect-src 'self'":'');
   const enrollButton=canEnroll(d,c)?` <button name="decision" value="enroll">${uiText("Sign in and add your first passkey","Se connecter et ajouter une première passkey")}</button>`:'';
   send(res,status,'<h1>'+(login?uiText("Owner sign-in","Connexion propriétaire"):uiText("Authorize an assistant","Autoriser un agent"))+'</h1><p>Client : '+esc(c.clientId)+'</p>'+(legacyHub&&c.resource===legacyHub.vaultResource?(c.scopes.includes('mcp:propose')?`<p>${uiText("Submit private drafts without publishing or modifying the local vault.","Dépôt de brouillons privés, sans publication ni modification du coffre local.")}</p>`:c.scopes.includes('mcp:handoff')?`<p>${uiText("Read approved document copies and relay GitHub missions. This grants no local vault access or document writes.","Accès en lecture seule aux copies approuvées de la mémoire documentaire et relais de missions GitHub. Aucun accès au coffre local ni écriture documentaire.")}</p>`:`<p>${uiText("Read approved copies of live documents. This grants no access to the local vault.","Accès en lecture seule aux copies approuvées de la mémoire documentaire réelle. Aucun accès au coffre local.")}</p>`):'')+documentBanner+persistBanner+'<ul>'+scopeList+'</ul>'+passkeyBlock+'<form method="post" action="/interaction/'+esc(d.uid)+'"><input type="hidden" name="csrf" value="'+token+'">'+secretFields+'<button name="decision" value="allow">'+(login?uiText("Sign in","Se connecter"):uiText("Allow these permissions","Autoriser ces permissions"))+'</button>'+enrollButton+` <button name="decision" value="deny" formnovalidate>${uiText("Deny","Refuser")}</button></form>`,csp,nonce?{nonce,code:passkeyClientScript}:null,Boolean(documentConsentStore));
@@ -334,7 +347,8 @@ const policy=documentPolicy(c.clientId);
   for(const [r,s] of resources)grant.addResourceScope(r,s.join(' '));
   if(documentConsentStore){
    if(requested.includes('openid'))grant.addOIDCScope('openid');
-   grant.addResourceScope(resourceFor(c.clientId),proposers.has(c.clientId)?'mcp:propose':'mcp:read');
+   const scopes=homeMemory.has(c.clientId)?requested.filter(scope=>c.scopes.includes(scope)):[proposers.has(c.clientId)?'mcp:propose':'mcp:read'];
+   grant.addResourceScope(resourceFor(c.clientId),scopes.join(' '));
   }
   const grantId=await grant.save();
   if(documentConsentStore)await documentConsentStore.upsert(grantId,{grantId,clientId:c.clientId,policy},persistent?pRef.chainSeconds:3600);
@@ -403,6 +417,10 @@ const policy=documentPolicy(c.clientId);
     const cid0=q.getAll('client_id'),scope0=q.getAll('scope');
     if(cid0.length===1&&homeReaders.has(cid0[0])&&refreshPolicy.has(cid0[0])&&scope0.length===1&&scope0[0].split(/\s+/).includes('offline_access')&&!q.has('prompt')){
      q.set('prompt','consent');
+     req.url='/auth?'+q;
+    }
+    if(!q.has('scope')&&cid0.length===1&&homeMemory.has(cid0[0])){
+     q.set('scope','mcp:read mcp:propose');
      req.url='/auth?'+q;
     }
     if(!q.has('scope')){

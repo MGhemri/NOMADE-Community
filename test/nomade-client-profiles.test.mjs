@@ -41,6 +41,18 @@ test('export requests offline access only for opted-in reader clients', () => {
   assert.equal(profiles.get('claude/connector.json').read.oauth.scope, 'mcp:read');
 });
 
+test('native memory ships one connector per configured assistant', () => {
+  const profiles=clientProfiles({origin,...readers,agentMemory:true,propose:{enabled:true,identities:['chatgpt','claude','antigravity']}});
+  for(const name of ['chatgpt','claude','antigravity']){
+    const profile=profiles.get(name+'/connector.json');
+    assert.deepEqual(Object.keys(profile),['memory']);
+    assert.equal(profile.memory.url,origin+'/vault/mcp');
+    assert.equal(profile.memory.oauth.clientId,'nomade-home-'+name+'-memory');
+    assert.equal(profile.memory.oauth.scope,'mcp:read mcp:propose');
+  }
+  assert.deepEqual(Object.keys(profiles.get('antigravity/mcp_config.json').mcpServers),['nomade']);
+});
+
 test('a client-only installation exports one pack and cannot overwrite a prior pack', async t => {
   const base = await mkdtemp(join(tmpdir(), 'nomade-client-test-'));
   t.after(() => rm(base, {recursive: true, force: true}));

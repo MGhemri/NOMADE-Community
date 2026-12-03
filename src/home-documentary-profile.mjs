@@ -6,7 +6,7 @@ import {ApprovedVaultMemory} from './home-documentary-memory.mjs';
 import {antigravityClientId, claudeClientId} from './home-connector-identity.mjs';
 
 // Reader identities: live bindings of the identity profile chosen at startup (AUD-13).
-import {antigravityDocumentaryReader, claudeDocumentaryReader, documentaryReader} from './home-agent-ids.mjs';
+import {HOME_MEMORY_CLIENTS, antigravityDocumentaryReader, claudeDocumentaryReader, documentaryReader} from './home-agent-ids.mjs';
 export {antigravityDocumentaryReader, claudeDocumentaryReader, documentaryReader};
 const digest = /^[a-f0-9]{64}$/;
 const pins = ['manifestSha256', 'projectMapSha256', 'policySha256'];
@@ -38,10 +38,13 @@ export function documentaryConfig(config, cloud, claude = null, antigravity = nu
 }
 
 export function requireDocumentaryReader(actor, profile) {
-  const chatgpt = profile?.chatgptConsent && actor?.id === documentaryReader && actor.clientId === 'nomade-home-chatgpt';
-  const claude = profile?.claudeConsent && actor?.id === claudeDocumentaryReader && actor.clientId === claudeClientId;
-  const antigravity = profile?.antigravityConsent && actor?.id === antigravityDocumentaryReader && actor.clientId === antigravityClientId;
-  if ((!chatgpt && !claude && !antigravity) || actor.scopes?.length !== 1 || actor.scopes[0] !== 'read') {
+  const isClient = (name, id) => actor.clientId === id || actor.clientId === HOME_MEMORY_CLIENTS[name];
+  const chatgpt = profile?.chatgptConsent && actor?.id === documentaryReader && isClient('chatgpt', 'nomade-home-chatgpt');
+  const claude = profile?.claudeConsent && actor?.id === claudeDocumentaryReader && isClient('claude', claudeClientId);
+  const antigravity = profile?.antigravityConsent && actor?.id === antigravityDocumentaryReader && isClient('antigravity', antigravityClientId);
+  const combined = Object.values(HOME_MEMORY_CLIENTS).includes(actor?.clientId);
+  if ((!chatgpt && !claude && !antigravity) || !actor.scopes?.includes('read') || (!combined && actor.scopes.length !== 1) ||
+      actor.scopes.some(scope => scope !== 'read' && !(combined && scope === 'propose'))) {
     throw problem(403, 'Vault permission required');
   }
 }

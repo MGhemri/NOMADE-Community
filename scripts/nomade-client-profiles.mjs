@@ -4,6 +4,7 @@ import {dirname, join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 import {homeConnectorIdentity, parseAntigravityHomeClient, parseChatGptHomeClient, parseClaudeHomeClient} from '../src/home-connector-identity.mjs';
+import {HOME_MEMORY_CLIENTS} from '../src/home-agent-ids.mjs';
 import {HOME_PROPOSERS} from '../src/home-propose-profile.mjs';
 import {homeReaderAuthorizationScopes, parseHomeSessionRefresh} from '../src/home-session-refresh.mjs';
 
@@ -29,11 +30,12 @@ export function clientProfiles(config) {
     });
     const read = thatClient(reader.clientId, identity.resource, homeReaderAuthorizationScopes(refresh, reader.clientId).join(' '));
     const propose = proposerNames.includes(name) ? thatClient(HOME_PROPOSERS[name].client, identity.proposeResource, 'mcp:propose') : null;
-    files.set(name + '/connector.json', {read, ...(propose ? {propose} : {})});
+    const memory=config.agentMemory===true&&propose?thatClient(HOME_MEMORY_CLIENTS[name], identity.resource, 'mcp:read mcp:propose'):null;
+    files.set(name + '/connector.json', memory ? {memory} : {read, ...(propose ? {propose} : {})});
     if (name === 'antigravity') {
       const entry = connector => ({serverUrl: connector.url, oauth: {clientId: connector.oauth.clientId}});
       files.set(name + '/mcp_config.json', {mcpServers: {
-        nomade_read: entry(read), ...(propose ? {nomade_propose: entry(propose)} : {})
+        ...(memory ? {nomade:entry(memory)} : {nomade_read: entry(read), ...(propose ? {nomade_propose: entry(propose)} : {})})
       }});
     }
   }

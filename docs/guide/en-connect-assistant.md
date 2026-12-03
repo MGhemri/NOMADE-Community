@@ -10,6 +10,8 @@ Generate connector settings for the clients enabled on the server:
 sudo node scripts/nomade-client-profiles.mjs --config /etc/nomade/config.json --out /tmp/nomade-clients
 ```
 
+On an automatic installation, use the `memory` profile for one OAuth connection per assistant. The owner sets report submission, project creation, project scope and quotas in **Agents → Writing permissions**. Project creation starts disabled. The existing documentary consent policy still applies.
+
 Each profile contains a `connector.json` with the endpoint, OAuth client, callback URL and scope. Antigravity also gets `mcp_config.json`. The server only exports submission profiles for enabled submission identities. These files exclude private keys and server secrets.
 
 ## Enable a reader on an existing installation

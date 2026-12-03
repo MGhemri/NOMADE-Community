@@ -139,12 +139,16 @@ export function makeLocalAdminConsole({pool,adminTokenHash,port,clock=Date.now,s
    }
    if(req.method==='POST'){
     if(req.headers.origin!==origin||!equal(req.headers['x-aimh-csrf'],csrf(t)))return json(res,403,{error:'forbidden'});
-    if(!['note','propose','revoke-agent','check-updates','install-update'].includes(name))return json(res,404,{error:'not_found'});
+    if(!['note','propose','revoke-agent','check-updates','install-update','agent-memory'].includes(name))return json(res,404,{error:'not_found'});
     const body=await readJson(req);
     if(name==='install-update'||name==='check-updates'){
      if(!secure||!ui.updates)return json(res,404,{error:'not_found'});
      if(name==='check-updates')return json(res,200,await ui.updates.status(true));
      return json(res,202,await ui.updates.install(body));
+    }
+    if(name==='agent-memory'){
+     if(!secure||typeof ui.api.updateAgentMemory!=='function')return json(res,404,{error:'not_found'});
+     return json(res,200,await ui.api.updateAgentMemory(body));
     }
     if(name==='revoke-agent'){
      if(!secure||typeof ui.api.revokeAgent!=='function')return json(res,404,{error:'not_found'});

@@ -35,7 +35,7 @@ export function withReceipt(item, receipts) {
   return {...item, receipt_attested: false, status_detail: receipts ? 'no_attested_receipt_in_served_generation' : 'receipt_index_unavailable'};
 }
 
-export function openHomeProposeGateway({profile, pool, encryptionKey, reader, authenticateRequest, authorization, generationConsent, projectMap, receipts = () => null}) {
+export function openHomeProposeGateway({profile, pool, encryptionKey, reader, authenticateRequest, authorization, generationConsent, projectMap, receipts = () => null, agentMemory = null}) {
   if (!profile || !profile.proposers?.length || typeof authenticateRequest !== 'function' || typeof authorization?.requireActive !== 'function' || typeof generationConsent !== 'function'
       || typeof reader?.snapshot !== 'function') throw Error('Home proposal profile, authentication, tree reader and authorization status required');
   const allowProjectInit = profile.proposers.some(p => p.projectInit);
@@ -51,6 +51,13 @@ export function openHomeProposeGateway({profile, pool, encryptionKey, reader, au
       async call(actor, name, args) {
         requireHomeProposer(actor, profile);
         if (!Object.hasOwn(toolSpecs, name)) throw problem(404, 'Unknown proposal operation');
+        if (agentMemory && ['project_init', 'vault_propose_note'].includes(name)) {
+          let settings;
+          try { settings = (await agentMemory.read()).agents[profile.proposers.find(p => p.client === actor.clientId).who]; }
+          catch { throw problem(503, 'Assistant policy unavailable'); }
+          if (!settings?.deposit || name === 'project_init' && !settings.create)
+            throw problem(403, 'Operation disabled in assistant policy');
+        }
         // Unknown or revoked state refuses before any storage access.
         let consentRef;
         try { consentRef = await generationConsent(); await authorization.requireActive(actor, consentRef); }

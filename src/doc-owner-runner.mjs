@@ -75,7 +75,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 //   ordered    an owner order was issued but the runtime has NOT proved the served generation: the next cycle resumes
 //   active     the runtime reports the new activation as the one it serves
 //   held       the candidate is OUTSIDE the perimeter the owner approved (durable consent): published locally, never ordered; the owner decides
-export async function runOwnerCycle({dirs, policy, exportStep, makeWriter, authorization, base, reload, confirm, conform, vaultAuthorization = null, now = () => new Date()}) {
+export async function runOwnerCycle({dirs, policy, exportStep, makeWriter, authorization, base, reload, confirm, conform, policyForProjects = null, vaultAuthorization = null, now = () => new Date()}) {
   const {vaultRoot, stateDir, releasesDir, runnerDir} = dirs;
   // Fictional fixture, or the vault the owner nominatively authorized: nothing else (AUD-03).
   await assertVaultAllowed({vaultRoot, authorization: vaultAuthorization});
@@ -119,9 +119,10 @@ export async function runOwnerCycle({dirs, policy, exportStep, makeWriter, autho
       }
 
       step = 'export'; await exportStep();
-      const projectContext = policy.project_creation ? await openHomeLocalVaultSnapshot(state.base.dir, {pin: state.base.pin}) : null;
+      const projectContext = policy.project_creation || policyForProjects ? await openHomeLocalVaultSnapshot(state.base.dir, {pin: state.base.pin}) : null;
+      const cyclePolicy = policyForProjects ? await policyForProjects(policy, projectContext.projectMap) : policy;
       step = 'apply';
-      const applied = await applyDocumentProposals({exportDir: dirs.exportDir, policy, vaultRoot, stateDir, writer: await makeWriter?.(vaultRoot), isAgentActive: authorization.isAgentActive,
+      const applied = await applyDocumentProposals({exportDir: dirs.exportDir, policy: cyclePolicy, vaultRoot, stateDir, writer: await makeWriter?.(vaultRoot), isAgentActive: authorization.isAgentActive,
         requireAuthorization: true, requireGrantProof: authorization.requiresGrantProof === true, projectContext, now});
       // Sources = every report the apply journal considers published material (applied/recovered, not raced).
       step = 'sources';
@@ -156,7 +157,7 @@ export async function runOwnerCycle({dirs, policy, exportStep, makeWriter, autho
       if (dirs.referenceRepo) await prepareTreeMirror({vaultRoot, referenceRepo: dirs.referenceRepo, serviceGid: dirs.serviceGid});
       step = 'publish';
       const out = join(releasesDir, commit);
-      const built = await buildSnapshotCandidate({baseDir: state.base.dir, basePin: state.base.pin, vaultRoot, stateDir, outDir: out, policy, reference: gitReference({repoDir: vaultRoot, commit}), now});
+      const built = await buildSnapshotCandidate({baseDir: state.base.dir, basePin: state.base.pin, vaultRoot, stateDir, outDir: out, policy: cyclePolicy, reference: gitReference({repoDir: vaultRoot, commit}), now});
       if (Number.isSafeInteger(dirs.serviceGid)) await shareWithGroup(out, dirs.serviceGid);
       await events.append('published', {commit, sources, notes: built.notes});
 

@@ -9,17 +9,19 @@ step() { printf '\n==> %s\n' "$*"; }
 client_handoff=0
 rpi_connect=0
 public_console=1
+agent_memory=1
 chatgpt_args=()
 for arg in "$@"; do
   case "$arg" in
     --client-handoff) client_handoff=1;;
     --rpi-connect) rpi_connect=1;;
     --private) public_console=0;;
+    --read-only) agent_memory=0;;
     --chatgpt-callback=*)
       callback=${arg#*=}
       [[ $callback =~ ^https://chatgpt\.com/(connector_platform_oauth_redirect|connector/oauth/[A-Za-z0-9_-]{1,128})$ ]] || die 'Supply the exact supported callback shown by ChatGPT'
       chatgpt_args=(--chatgpt-callback "$callback");;
-    *) die 'Usage: sudo bash install.sh [--client-handoff] [--rpi-connect] [--private] [--chatgpt-callback=URL]';;
+    *) die 'Usage: sudo bash install.sh [--client-handoff] [--rpi-connect] [--private] [--read-only] [--chatgpt-callback=URL]';;
   esac
 done
 set --
@@ -266,6 +268,11 @@ chmod 0640 /etc/nomade/config.json /etc/nomade/documentary/documentary.json
 chown -R root:nomade /var/lib/nomade/generations
 chmod -R g+rX,o-rwx /var/lib/nomade/generations
 install -d -o nomade -g nomade -m 0700 /var/lib/nomade/index
+if [[ $agent_memory == 1 ]]; then
+  step 'Configure shared memory and publication'
+  node scripts/nomade-enable-publication.mjs --native-agents
+  install -m 0644 deploy/systemd/nomade-owner-runner.{service,timer} /etc/systemd/system/
+fi
 stage=service
 step 'Start and verify NOMADE'
 install -m 0644 deploy/systemd/nomade-home.service /etc/systemd/system/nomade-home.service
@@ -282,6 +289,10 @@ done
 # No TLS verification bypass, and the public listener must not expose /admin.
 public_status=$(curl --noproxy '*' --silent --show-error --max-time 5 --output /dev/null --write-out '%{http_code}' --resolve "$host:18445:127.0.0.1" -H "Host: $host" "https://$host:18445/admin")
 [[ $public_status == 404 ]] || die 'Public listener isolation check failed'
+if [[ $agent_memory == 1 ]]; then
+  systemctl start nomade-owner-runner.service
+  systemctl enable --now nomade-owner-runner.timer
+fi
 stage=private-network
 step 'Expose the console only to your private tailnet'
 tailscale serve --bg --tcp=8443 tcp://127.0.0.1:8443
@@ -309,11 +320,15 @@ if [[ $public_console == 1 ]]; then
 fi
 step 'Owner onboarding (private link, never share it)'
 printf 'The NOMADE server is installed and verified locally.\n'
-printf 'Claude and Antigravity are enabled as readers (consent is asked at their first connection). Publication and backup scheduling are not enabled automatically.\n'
-if [[ ${#chatgpt_args[@]} == 0 ]]; then
-  printf 'Before connecting from ChatGPT, enroll the reader using the exact callback shown by ChatGPT and restart NOMADE. See docs/guide/connecter-une-ia.md.\n'
+if [[ $agent_memory == 1 ]]; then
+  printf 'One memory connection per assistant. Review permissions under Agents in the owner console. OAuth consent is requested by each assistant.\n'
 else
-  printf 'The ChatGPT reader is configured. The owner will be asked for consent on the first connection.\n'
+  printf 'Read-only installation. OAuth consent is requested by each assistant.\n'
+fi
+if [[ ${#chatgpt_args[@]} == 0 ]]; then
+  printf 'Before connecting from ChatGPT, enroll the client using the exact callback shown by ChatGPT and restart NOMADE. See docs/guide/connecter-une-ia.md.\n'
+else
+  printf 'The ChatGPT client is configured. The owner will be asked for consent on the first connection.\n'
 fi
 if [[ $client_handoff == 1 ]]; then
   node scripts/nomade-setup-link.mjs --client-handoff

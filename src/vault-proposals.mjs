@@ -1,7 +1,7 @@
 import {randomUUID,randomBytes,createHash,createCipheriv,createDecipheriv,hkdfSync} from 'node:crypto';
 import {scan} from './memory.mjs';
 import {problem} from './operation-journal.mjs';
-import {HOME_PROPOSER_IDENTITIES} from './home-agent-ids.mjs';
+import {HOME_PROPOSER_IDENTITIES, isHomeMemoryClient} from './home-agent-ids.mjs';
 import {projectInitPath, projectInitPrefix} from './project-init.mjs';
 import {buildProposal} from './doc-report.mjs';
 // 'owner-ui-proposer' is reachable only from the authenticated owner admin UI
@@ -89,7 +89,7 @@ export class VaultProposalJournal{
    const existing=await lookup(conn);if(existing){await conn.commit();return existing;}
    if(Number((await conn.query('SELECT COUNT(*) AS n FROM aimh_vault_proposals'))[0].n)>=this.capacity)throw problem(503,'Proposal capacity reached');
    const proof=typeof actor.grantRef==='string'&&/^[a-f0-9]{64}$/.test(actor.grantRef)&&typeof actor.consentRef==='string'&&/^[a-f0-9]{64}$/.test(actor.consentRef)?{grant_ref:actor.grantRef,consent_ref:actor.consentRef}:null;
-   const row={proposal_id:randomUUID(),author_agent:id,oauth_client_id:identities[id],target_path:a.target_path,base_commit_sha:a.base_commit_sha,proposed_sha256:hash(a.proposed_content),fingerprint};
+   const row={proposal_id:randomUUID(),author_agent:id,oauth_client_id:isHomeMemoryClient(id, actor.clientId) ? actor.clientId : identities[id],target_path:a.target_path,base_commit_sha:a.base_commit_sha,proposed_sha256:hash(a.proposed_content),fingerprint};
    await conn.query('INSERT INTO aimh_vault_proposals(proposal_id,author_agent,oauth_client_id,target_path,base_commit_sha,proposed_sha256,fingerprint,idempotency_key,ciphertext) VALUES (?,?,?,?,?,?,?,?,?)',[row.proposal_id,id,row.oauth_client_id,row.target_path,row.base_commit_sha,row.proposed_sha256,fingerprint,a.idempotency_key,this.seal(row,a,proof)]);
    const result=await lookup(conn);await conn.commit();return result;
   }catch(e){try{await conn.rollback();}catch{conn.destroy();}throw e;}finally{try{await conn.release();}catch{}}

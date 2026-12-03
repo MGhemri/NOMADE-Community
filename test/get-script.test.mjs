@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
-import {existsSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -21,19 +21,29 @@ function fixture() {
   git(repo, 'add', '-A');
   git(repo, 'commit', '-qm', 'stub');
   const sha = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'tag', 'v1.0.1');
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'curl'), `#!/usr/bin/env bash
+case "\${@: -1}" in
+  */latest) printf '%s' 'https://github.com/nomade-project/NOMADE-Community/releases/tag/v1.0.1';;
+  */v1.0.1/nomade-release.json) printf '%s' '{"tag":"v1.0.1","commit":"${sha}"}';;
+  *) exit 22;;
+esac
+`, {mode:0o755});
   const dest = join(dir, 'dest');
   const script = join(dir, 'get.sh');
   writeFileSync(script, original
     .replace(/^REPO=.*$/m, `REPO='file://${repo}'`)
     .replace(/^DEST=.*$/m, `DEST='${dest}'`)
-    .replace(/^DEFAULT_REF=.*$/m, `DEFAULT_REF='${sha}'`));
+    .replace(/^export PATH=.*$/m, `export PATH='${bin}':"$PATH"`));
   return {dir, repo, sha, dest, script};
 }
 const run = (script, ...args) => spawnSync('bash', [script, ...args], {encoding: 'utf8'});
 
-test('get.sh passes the shell syntax check and pins a real reference', () => {
+test('get.sh passes the shell syntax check and uses the official release channel', () => {
   execFileSync('bash', ['-n', join(root, 'get.sh')]);
-  assert.match(original, /^DEFAULT_REF='(?:[0-9a-f]{40}|v[0-9][0-9A-Za-z._-]*)'$/m);
+  assert.match(original, /^RELEASES='https:\/\/github\.com\/nomade-project\/NOMADE-Community\/releases'$/m);
   assert.match(original, /^REPO='https:\/\/github\.com\/nomade-project\/NOMADE-Community\.git'$/m);
 });
 
@@ -43,6 +53,7 @@ test('--check downloads the pinned commit, marks it and installs nothing', () =>
   assert.ok(result.stdout.includes(`commit ${f.sha}`), result.stdout + result.stderr);
   assert.ok(existsSync(join(f.dest, '.nomade-get')) && existsSync(join(f.dest, 'install.sh')));
   assert.equal(git(f.dest, 'rev-parse', 'HEAD'), f.sha);
+  assert.deepEqual(JSON.parse(readFileSync(join(f.dest, 'release-info.json'))), {tag:'v1.0.1',commit:f.sha});
 });
 
 test('unsafe or malformed arguments are refused before any download', () => {

@@ -274,9 +274,11 @@ function connectProfile(a,canRevoke){
  return '<section class="connect-profile"><div><strong>'+esc(a.label)+'</strong><p class="xs muted">'+esc(displayLabel(a.role))+'</p></div><div class="connect-status"><span class="tag '+(a.active_grants>0?"ok":"")+'">'+(Number.isInteger(a.active_grants)?a.active_grants>0?`${uiText("Active OAuth grants:","Accords OAuth actifs :")} `+a.active_grants:uiText("No active OAuth grants","Aucun accord OAuth actif"):uiText("Grant status unknown","État des accords inconnu"))+'</span></div><div class="pill-row">'+scopes.map(s=>'<span class="tag" title="'+esc(s.scope)+'">'+esc(displayLabel(s.label))+'</span>').join("")+'</div>'+connectField(uiText("MCP URL","URL MCP"),a.mcp_url)+connectField(uiText("OAuth client","Client OAuth"),a.client_id)+(a.callback_host?`<p class="xs muted">${uiText("Callback domain:","Domaine de retour :")} `+esc(a.callback_host)+'</p>':"")+action+'</section>';
 }
 function connectProvider(p,agents,canRevoke,mcpUrl){
- const profiles=agents.filter(a=>a.client_id===p.client||String(a.client_id).startsWith(p.client+"-"));
+ const candidates=agents.filter(a=>a.client_id===p.client||String(a.client_id).startsWith(p.client+"-"));
+ const unified=candidates.find(a=>a.client_id===p.client+'-memory');
+ const profiles=unified?[unified]:candidates;
  return '<article class="card connect-card"><div class="connect-brand"><img class="connect-provider-icon" src="/admin/ui/assets/'+p.icon+'" alt="" width="44" height="44" decoding="async"><div><h2>'+p.name+'</h2><p class="xs muted">'+p.subtitle+'</p></div></div><div class="connect-status"><span class="tag '+(profiles.length?"ok":"")+'">'+(profiles.length?uiText("Configured","Configuré"):uiText("Not configured","Non configuré"))+`</span><span class="tag">${uiText("Connection unverified","Connexion non vérifiée")}</span></div>`+
- (profiles.length?profiles.map(a=>connectProfile(a,canRevoke)).join(""):`<div class="connect-profile"><p class="muted sm">${uiText("This reader is not enabled yet. Prepare these settings, then enable the reader on the NOMADE server.","Ce lecteur n’est pas encore activé. Préparez ces paramètres, puis lancez l’activation sur le serveur NOMADE.")}</p>`+connectField(uiText("MCP URL","URL MCP"),mcpUrl)+connectField(uiText("OAuth client","Client OAuth"),p.client)+connectField(uiText("Owner command","Commande propriétaire"),'sudo node /opt/nomade/current/scripts/nomade-enable-client.mjs '+p.key+(p.key==="chatgpt"?uiText(" --callback '<exact callback URL>'"," --callback '<URL de retour exacte>'"):""))+'<p class="xs muted">'+(p.key==="chatgpt"?`${uiText("Replace the quoted placeholder with the exact callback shown by ChatGPT.","Remplacez le texte entre guillemets par le retour exact fourni par ChatGPT.")} `:"")+`${uiText("After enabling the reader, restart the service and refresh this page.","Après activation, redémarrez le service puis actualisez cette page.")}</p>`+connectField(uiText("Restart the service","Redémarrer le service"),"sudo systemctl restart nomade-home")+'</div>')+
+ (profiles.length?profiles.map(a=>connectProfile(a,canRevoke)).join("")+(unified?connectField(uiText("OAuth scopes","Permissions OAuth"),"mcp:read mcp:propose")+`<p class="xs muted">${uiText("One connection for reading and submitting reports. Choose its limits below.","Une connexion pour lire et déposer des rapports. Réglez ses limites ci-dessous.")}</p>`+(candidates.some(a=>a!==unified&&a.active_grants>0)?`<details><summary>${uiText("Previous connections","Connexions précédentes")}</summary>${candidates.filter(a=>a!==unified&&a.active_grants>0).map(a=>connectProfile(a,canRevoke)).join("")}</details>`:""):""):`<div class="connect-profile"><p class="muted sm">${uiText("This reader is not enabled yet. Prepare these settings, then enable the reader on the NOMADE server.","Ce lecteur n’est pas encore activé. Préparez ces paramètres, puis lancez l’activation sur le serveur NOMADE.")}</p>`+connectField(uiText("MCP URL","URL MCP"),mcpUrl)+connectField(uiText("OAuth client","Client OAuth"),p.client)+connectField(uiText("Owner command","Commande propriétaire"),'sudo node /opt/nomade/current/scripts/nomade-enable-client.mjs '+p.key+(p.key==="chatgpt"?uiText(" --callback '<exact callback URL>'"," --callback '<URL de retour exacte>'"):""))+'<p class="xs muted">'+(p.key==="chatgpt"?`${uiText("Replace the quoted placeholder with the exact callback shown by ChatGPT.","Remplacez le texte entre guillemets par le retour exact fourni par ChatGPT.")} `:"")+`${uiText("After enabling the reader, restart the service and refresh this page.","Après activation, redémarrez le service puis actualisez cette page.")}</p>`+connectField(uiText("Restart the service","Redémarrer le service"),"sudo systemctl restart nomade-home")+'</div>')+
  (p.key==='chatgpt'?chatgptSetup(profiles,mcpUrl):'')+
  '<details '+(profiles.length?'':'open')+`><summary>${uiText("Connection guide","Guide de connexion")}</summary><ol>`+p.steps.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol>'+(p.key==='claude'?connectField(uiText("Add the marketplace","Ajouter le catalogue"),"/plugin marketplace add nomade-project/NOMADE-Community")+connectField(uiText("Install the plugin","Installer le plugin"),"/plugin install nomade-home@nomade"):"")+'</details></article>';
 }
@@ -329,16 +331,69 @@ function chatgptSetup(agents,mcpUrl){
   oauth:{clientId:profile?.client_id||"nomade-home-chatgpt",scopes:profile?.scopes?.map(s=>s.scope)||["mcp:read"]}};
  return `<button class="btn" type="button" data-chatgpt-config="${esc(JSON.stringify(config))}">${uiText("Download the plugin for ChatGPT","Télécharger Le plugin pour ChatGPT")}</button>`;
 }
+function agentMemoryForm(policy){
+ if(!policy)return "";
+ const targets=[["all",uiText("All assistants","Tous les assistants")],...AI_PROVIDERS.map(p=>[p.key,p.name])];
+ return `<section class="card connect-help"><h2>${uiText("Writing permissions","Droits d’écriture")}</h2>
+ <form data-agent-memory>
+ <label>${uiText("Apply to","Appliquer à")} <select name="target">${targets.map(([id,label])=>`<option value="${id}" ${id==="chatgpt"?"selected":""}>${esc(label)}</option>`).join("")}</select></label>
+ <p><label><input type="checkbox" name="deposit"> ${uiText("Allow report submission","Autoriser le dépôt de rapports")}</label></p>
+ <p><label><input type="checkbox" name="create"> ${uiText("Allow project creation","Autoriser la création de projets")}</label></p>
+ <p><label>${uiText("Reports per day","Rapports par jour")} <input type="number" name="reports_per_day" min="1" max="50" required></label>
+ <label>${uiText("Project creations per day","Créations de projets par jour")} <input type="number" name="projects_per_day" min="1" max="20" required></label></p>
+ <p><label><input type="checkbox" name="all_projects"> ${uiText("All approved user projects","Tous les projets utilisateur approuvés")}</label></p>
+ <fieldset data-project-access><legend>${uiText("Authorized projects","Projets autorisés")}</legend>
+ ${policy.projects.map(p=>`<label><input type="checkbox" name="project" value="${esc(p.id)}"> ${esc(p.name)}</label><br>`).join("")||`<p class="muted">${uiText("No user projects published yet.","Aucun projet utilisateur publié pour le moment.")}</p>`}
+ </fieldset>
+ <p><button class="btn primary" type="submit">${uiText("Save permissions","Enregistrer les droits")}</button></p>
+ </form></section>`;
+}
+function bindAgentMemoryForm(el,policy){
+ if(!policy)return;
+ const form=el.querySelector("[data-agent-memory]");
+ if(!form)return;
+ const input=name=>form.elements.namedItem(name);
+ const projects=[...form.querySelectorAll('[name="project"]')];
+ const access=form.querySelector("[data-project-access]");
+ const setProjectScope=()=>{access.disabled=input("all_projects").checked;};
+ const fill=()=>{
+  const r=policy.agents[input("target").value]||{deposit:false,create:false,projects:[],reports_per_day:5,projects_per_day:1};
+  for(const field of ["deposit","create"])input(field).checked=r[field];
+  for(const field of ["reports_per_day","projects_per_day"])input(field).value=r[field];
+  input("all_projects").checked=r.projects===null;
+  projects.forEach(p=>{p.checked=r.projects?.includes(p.value)??false;});
+  setProjectScope();
+ };
+ input("target").onchange=fill;
+ input("all_projects").onchange=setProjectScope;
+ fill();
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  const target=input("target").value;
+  if(target==="all"&&!confirm(uiText("Apply these same permissions to all three assistants?","Appliquer ces mêmes droits aux trois assistants ?")))return;
+  const save=form.querySelector('[type="submit"]');
+  save.disabled=true;
+  try{
+   const result=await api("agent-memory",{target,revision:policy.revision,settings:{
+    deposit:input("deposit").checked,create:input("create").checked,reports_per_day:input("reports_per_day").valueAsNumber,
+    projects_per_day:input("projects_per_day").valueAsNumber,projects:input("all_projects").checked?null:projects.filter(p=>p.checked).map(p=>p.value)}});
+   Object.assign(policy,result);
+   toast(uiText("Permissions saved","Droits enregistrés"));
+  }catch{toast(uiText("Could not save permissions. Refresh and try again.","Enregistrement impossible. Actualisez la page puis réessayez."),true);}
+  finally{save.disabled=false;}
+ };
+}
 V.agents=async el=>{
  const r=await api("agents"),agents=Array.isArray(r.agents)?r.agents:[];
  if(r.available===false){el.innerHTML=head(uiText("Connect assistants","Connecter mes IA"),"")+NA(uiText("Assistant integrations","Intégrations IA"),uiText("Profiles are unavailable.","Les profils ne sont pas disponibles."));return}
  const other=agents.filter(a=>!AI_PROVIDERS.some(p=>a.client_id===p.client||String(a.client_id).startsWith(p.client+"-")));
  el.innerHTML=head(uiText("Connect assistants","Connecter mes IA"),uiText("Shared memory for your assistants.","Une mémoire commune, des assistants indépendants."),'<button class="btn" type="button" data-retry>'+ic("refresh",16)+`${uiText("Refresh","Actualiser")}</button>`)+
  `<section class="connect-intro"><h2>${uiText("Your assistants, your memory.","Vos assistants, votre mémoire.")}</h2><p>${uiText("Choose an assistant, copy its settings and authorize its access. Read access and draft submission are separate permissions.","Choisissez un assistant, copiez ses paramètres puis autorisez son accès. La lecture et le dépôt restent des permissions distinctes.")}</p><p class="xs muted">${uiText("An active OAuth grant records a valid authorization. Connection and last-use data are unavailable.","Un accord OAuth actif est une autorisation valide enregistrée par NOMADE, pas une preuve de connexion en temps réel. La dernière utilisation n’est pas disponible.")}</p></section>`+
- '<div class="connect-grid">'+AI_PROVIDERS.map(p=>connectProvider(p,agents,r.revocation_available===true,r.mcp_url)).join("")+'</div>'+
+ '<div class="connect-grid">'+AI_PROVIDERS.map(p=>connectProvider(p,agents,r.revocation_available===true,r.mcp_url)).join("")+'</div>'+agentMemoryForm(r.memory_policy)+
  (other.length?`<section class="card connect-help"><h2>${uiText("Other configured profiles","Autres profils configurés")}</h2>`+other.map(a=>connectProfile(a,r.revocation_available===true)).join("")+'</section>':"")+
  `<section class="card connect-help"><h2>${uiText("Use shared memory","Utiliser la mémoire commune")}</h2><p class="muted sm">${uiText("Copy these instructions to your assistant’s preferences or project.","Copiez ces instructions dans les préférences ou le projet de votre assistant.")}</p>`+connectField(uiText("Memory instructions","Instructions de mémoire"),MEMORY_INSTRUCTIONS)+'</section>'+
  `<section class="card connect-help"><h2>${uiText("Manage authorizations","Gérer les autorisations")}</h2><p class="muted sm">`+(r.revocation_available===true?uiText("Revoking access invalidates this client’s grants and associated tokens. You can restore access by granting consent again.","La révocation invalide les accords existants et les jetons associés du client choisi. Elle ne désactive pas son profil : un nouveau consentement pourra rétablir l’accès."):uiText("Revocation from the console is unavailable. Use the server owner tool described in the NOMADE guide.","La révocation depuis la console est indisponible. Utilisez l’outil propriétaire sur le serveur selon le guide NOMADE."))+'</p></section>';
+ bindAgentMemoryForm(el,r.memory_policy);
  $$("[data-revoke]",el).forEach(b=>b.onclick=async()=>{
   if(!confirm(`${uiText("Revoke all existing OAuth grants for","Révoquer tous les accords OAuth existants de")} `+b.dataset.revoke+uiText("? New consent will be required."," ? Un nouveau consentement sera nécessaire.")))return;
   b.disabled=true;

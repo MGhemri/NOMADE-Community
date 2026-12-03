@@ -12,6 +12,7 @@ import {homeConnectorIdentity, parseAntigravityHomeClient, parseChatGptHomeClien
 import {documentaryConfig} from '../src/home-documentary-profile.mjs';
 import {openHomeLocalVaultSnapshot} from '../src/home-local-vault.mjs';
 import {homeProposeConfig, HOME_PROPOSERS} from '../src/home-propose-profile.mjs';
+import {agentPolicyFilename, defaultAgentMemory, MEMORY_ASSISTANTS} from '../src/home-agent-memory.mjs';
 import {assertVaultAllowed, parseVaultAuthorization} from '../src/vault-authorization.mjs';
 
 const run = promisify(execFile);
@@ -19,7 +20,7 @@ const database = 'nomade_home_connector';
 const json = value => JSON.stringify(value, null, 2) + '\n';
 
 export function publicationPlan({configDir, dataDir, config, settings, profile, policy, vaultAuthorization, serviceGid, serviceUid,
-  proposers, projectCreators}) {
+  proposers, projectCreators, nativeAgents = false}) {
   for (const path of [configDir, dataDir]) {
     if (typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path || /[\r\n\0]/.test(path)) throw Error('Canonical installation directory required');
   }
@@ -39,6 +40,7 @@ export function publicationPlan({configDir, dataDir, config, settings, profile, 
   }
   const {chatgpt, claude, antigravity} = settings;
   const documentary = documentaryConfig({documentary: profile}, chatgpt, claude, antigravity);
+  if (nativeAgents) proposers = projectCreators = Object.keys(settings).filter(name => settings[name]);
   if (!Array.isArray(proposers) || !Array.isArray(projectCreators)) throw Error('Explicit proposer and project creation choices required');
   const db = {host: '127.0.0.1', port: 3306, user: database, password: config.dbPassword, database};
   const proposer = {enabled: true, store: 'mariadb', documentaryConsent: documentary.consent, policyVersion: policy.version,
@@ -46,15 +48,15 @@ export function publicationPlan({configDir, dataDir, config, settings, profile, 
   homeProposeConfig({...config, propose: proposer}, chatgpt, documentary, {claude, antigravity});
   if (projectCreators.length && policy.project_creation !== undefined) throw Error('Project creation is already configured');
   const updatedPolicy = validatePolicy({...policy, ...(projectCreators.length ? {
-    project_creation: {agents: projectCreators.map(name => HOME_PROPOSERS[name].agent), max_per_day: 3}
+    project_creation: {agents: (nativeAgents ? MEMORY_ASSISTANTS : projectCreators).map(name => HOME_PROPOSERS[name].agent), max_per_day: 3}
   } : {})});
   const refresh = join(dataDir, 'refresh'), runner = join(dataDir, 'runner'), reference = join(dataDir, 'reference');
   const refreshState = join(refresh, 'refresh-state.json'), heartbeatFile = join(refresh, 'runner-heartbeat.json');
   const publishEnv = {NOMADE_HOME_REFRESH_DIR: refresh, NOMADE_HOME_REFERENCE_REPO: reference};
-  const nextConfig = {...config, propose: proposer, autoPublish: {enabled: true, heartbeatFile, maxAgeSeconds: 900}};
+  const nextConfig = {...config, ...(nativeAgents ? {agentMemory: true} : {}), propose: proposer, autoPublish: {enabled: true, heartbeatFile, maxAgeSeconds: 900}};
   return {nextConfig, updatedPolicy, publishEnv, exportConfig: {authorization: {encryptionKey: config.encryptionKey}, db},
     runnerConfig: {
-      vault, export_dir: join(dataDir, 'drafts'), state_dir: join(dataDir, 'applicator'), releases_dir: generations,
+      vault, ...(nativeAgents ? {agent_memory: true} : {}), export_dir: join(dataDir, 'drafts'), state_dir: join(dataDir, 'applicator'), releases_dir: generations,
       runner_dir: runner, policy: join(configDir, 'policy.json'), vault_authorization: auth,
       authorization: {grants: {db, refresh_state: refreshState}}, reference_repo: reference, service_gid: serviceGid, service_uid: serviceUid,
       base_dir: profile.root, base_pin: documentary, writer: 'nomade-markdown', backup_ref: auth.anchorCommit,
@@ -70,7 +72,7 @@ async function protectedJson(file) {
   return JSON.parse(await readFile(file, 'utf8'));
 }
 
-export async function enablePublication({configDir, dataDir, serviceGid, serviceUid, proposers, projectCreators = []}) {
+export async function enablePublication({configDir, dataDir, serviceGid, serviceUid, proposers, projectCreators = [], nativeAgents = false}) {
   if (process.getuid?.() !== 0) throw Error('Run the installation setup as root');
   for (const path of [configDir, dataDir]) {
     const info = await lstat(path);
@@ -83,7 +85,7 @@ export async function enablePublication({configDir, dataDir, serviceGid, service
   ]);
   const settings = {chatgpt: parseChatGptHomeClient(config.chatgptClient), claude: parseClaudeHomeClient(config.claudeClient),
     antigravity: parseAntigravityHomeClient(config.antigravityClient)};
-  const plan = publicationPlan({configDir, dataDir, config, settings, profile, policy, vaultAuthorization, serviceGid, serviceUid, proposers, projectCreators});
+  const plan = publicationPlan({configDir, dataDir, config, settings, profile, policy, vaultAuthorization, serviceGid, serviceUid, proposers, projectCreators, nativeAgents});
   const c = plan.runnerConfig;
   await assertVaultAllowed({vaultRoot: c.vault, authorization: c.vault_authorization});
   const vaultInfo = await lstat(c.vault);
@@ -124,6 +126,12 @@ export async function enablePublication({configDir, dataDir, serviceGid, service
       await writeFile(file, contents, {flag: 'wx', mode: 0o600});
       created.push(file);
     }
+    if (nativeAgents) {
+      const file = join(plan.publishEnv.NOMADE_HOME_REFRESH_DIR, agentPolicyFilename);
+      await writeFile(file, json(defaultAgentMemory()), {flag: 'wx', mode: 0o600});
+      created.push(file);
+      await chown(file, serviceUid, serviceGid);
+    }
     await writeFile(policyFile + suffix, json(plan.updatedPolicy), {flag: 'wx', mode: 0o640});
     await writeFile(configFile + suffix, json(plan.nextConfig), {flag: 'wx', mode: 0o640});
     await chown(configFile + suffix, 0, serviceGid);
@@ -144,10 +152,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const {values} = parseArgs({options: {'config-dir': {type: 'string', default: '/etc/nomade'},
       'data-dir': {type: 'string', default: '/var/lib/nomade'}, proposer: {type: 'string', multiple: true},
-      'project-creator': {type: 'string', multiple: true}}});
+      'project-creator': {type: 'string', multiple: true}, 'native-agents': {type: 'boolean'}}});
     const id = async flag => Number((await run('id', [flag, 'nomade'])).stdout.trim());
     await enablePublication({configDir: values['config-dir'], dataDir: values['data-dir'], serviceGid: await id('-g'), serviceUid: await id('-u'),
-      proposers: values.proposer ?? [], projectCreators: values['project-creator'] ?? []});
+      proposers: values.proposer ?? [], projectCreators: values['project-creator'] ?? [], nativeAgents: values['native-agents'] === true});
     console.log('NOMADE publication configured. Start the Home service, then enable the publication timer.');
   } catch {
     console.error('Publication setup refused. Check the protected initial vault, configured clients and requested authorizations.');
