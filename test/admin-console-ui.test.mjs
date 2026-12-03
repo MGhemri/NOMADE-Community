@@ -86,7 +86,7 @@ test('shell and assets: strict CSP (no unsafe-inline, no foreign origin), CSRF e
  assert.doesNotMatch(css.text,/@import|url\(\s*['"]?https?:/);
  assert.equal((await call('GET','/admin/ui/app.css',{session:false,headers:{'if-none-match':css.headers.etag}})).status,304);
  const js=await call('GET','/admin/ui/app.js',{session:false});assert.match(js.headers['content-type'],/javascript/);
- assert.doesNotMatch(js.text,/https?:\/\/(?!localhost)/,'UI code makes no external request');
+ assert.doesNotMatch(js.text.replace('https://agent-plugins.org/schemas/1.0.0/',''),/https?:\/\/(?!localhost)/,'UI code makes no external request');
  assert.doesNotMatch(js.text,/\sstyle="/,'strict CSP forbids inline style attributes');
  assert.doesNotMatch(shell.text,/\sstyle="/);
  assert.doesNotMatch(js.text,/innerHTML\s*=\s*[^;]*\b(location|document\.cookie)\b/);

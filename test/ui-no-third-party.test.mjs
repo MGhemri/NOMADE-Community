@@ -18,7 +18,8 @@ test('UI and prototype contain no external URL (fonts, CDN, analytics, beacons)'
   for(const f of textFiles){
     const t=readFileSync(f,'utf8');
     for(const m of t.matchAll(/(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"'`)<]*/gi)){
-      assert.ok(W3C.test(m[0]),f+' references '+m[0]);
+      const archiveSchema=f===join('ui','app.js')&&m[0]==='https://agent-plugins.org/schemas/1.0.0/';
+      assert.ok(W3C.test(m[0])||archiveSchema,f+' references '+m[0]);
     }
     assert.doesNotMatch(t,/sendBeacon|XMLHttpRequest|WebSocket|EventSource|@import|importScripts|navigator\.serviceWorker|gtag|google-analytics|googletagmanager|segment|mixpanel|sentry/i,f);
   }

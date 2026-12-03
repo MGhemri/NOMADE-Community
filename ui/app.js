@@ -279,6 +279,41 @@ function connectProvider(p,agents,canRevoke,mcpUrl){
  (profiles.length?profiles.map(a=>connectProfile(a,canRevoke)).join(""):`<div class="connect-profile"><p class="muted sm">${uiText("This reader is not enabled yet. Prepare these settings, then enable the reader on the NOMADE server.","Ce lecteur n’est pas encore activé. Préparez ces paramètres, puis lancez l’activation sur le serveur NOMADE.")}</p>`+connectField(uiText("MCP URL","URL MCP"),mcpUrl)+connectField(uiText("OAuth client","Client OAuth"),p.client)+connectField(uiText("Owner command","Commande propriétaire"),'sudo node /opt/nomade/current/scripts/nomade-enable-client.mjs '+p.key+(p.key==="chatgpt"?uiText(" --callback '<exact callback URL>'"," --callback '<URL de retour exacte>'"):""))+'<p class="xs muted">'+(p.key==="chatgpt"?`${uiText("Replace the quoted placeholder with the exact callback shown by ChatGPT.","Remplacez le texte entre guillemets par le retour exact fourni par ChatGPT.")} `:"")+`${uiText("After enabling the reader, restart the service and refresh this page.","Après activation, redémarrez le service puis actualisez cette page.")}</p>`+connectField(uiText("Restart the service","Redémarrer le service"),"sudo systemctl restart nomade-home")+'</div>')+
  '<details '+(profiles.length?'':'open')+`><summary>${uiText("Connection guide","Guide de connexion")}</summary><ol>`+p.steps.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol>'+(p.key==='claude'?connectField(uiText("Add the marketplace","Ajouter le catalogue"),"/plugin marketplace add nomade-project/NOMADE-Community")+connectField(uiText("Install the plugin","Installer le plugin"),"/plugin install nomade-home@nomade"):"")+'</details></article>';
 }
+function chatgptArchive(config){
+ const endpoint=new URL(config.serverUrl);
+ if(endpoint.protocol!=="https:"||endpoint.username||endpoint.password||endpoint.search||endpoint.hash||
+    !["/vault/mcp","/vault/propose/mcp"].includes(endpoint.pathname))throw Error("Invalid NOMADE MCP URL");
+ const schema="https://agent-plugins.org/schemas/1.0.0/";
+ const files={
+  "plugin.json":{$schema:schema+"plugin.schema.json",name:"nomade-chatgpt",version:"1.0.0",description:config.description,
+   extensions:{"com.openai":{interface:{displayName:config.name,shortDescription:config.description}}}},
+  "mcp.json":{$schema:schema+"mcp.schema.json",mcpServers:{nomade:{type:"streamable-http",url:endpoint.href,
+   extensions:{"com.openai":{auth:{type:"oauth",client:{mode:"provided",clientId:config.oauth.clientId,
+    tokenEndpointAuthMethod:"none"},defaultScopes:config.oauth.scopes}}}}}}
+ };
+ // Small, uncompressed ZIP with a local header and a central record per file.
+ const encoder=new TextEncoder(), local=[], central=[];
+ let offset=0,centralSize=0;
+ for(const [filename,value] of Object.entries(files)){
+  const name=encoder.encode(filename),data=encoder.encode(JSON.stringify(value,null,2)+"\n");
+  let crc=0xffffffff;
+  for(const byte of data){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+  crc=(crc^0xffffffff)>>>0;
+  const header=new DataView(new ArrayBuffer(30)),entry=new DataView(new ArrayBuffer(46));
+  header.setUint32(0,0x04034b50,true);header.setUint16(4,20,true);header.setUint16(12,33,true);
+  header.setUint32(14,crc,true);header.setUint32(18,data.length,true);header.setUint32(22,data.length,true);
+  header.setUint16(26,name.length,true);
+  entry.setUint32(0,0x02014b50,true);entry.setUint16(4,20,true);entry.setUint16(6,20,true);
+  entry.setUint16(14,33,true);entry.setUint32(16,crc,true);entry.setUint32(20,data.length,true);
+  entry.setUint32(24,data.length,true);entry.setUint16(28,name.length,true);entry.setUint32(42,offset,true);
+  local.push(header.buffer,name,data);central.push(entry.buffer,name);
+  offset+=30+name.length+data.length;centralSize+=46+name.length;
+ }
+ const end=new DataView(new ArrayBuffer(22)),count=Object.keys(files).length;
+ end.setUint32(0,0x06054b50,true);end.setUint16(8,count,true);end.setUint16(10,count,true);
+ end.setUint32(12,centralSize,true);end.setUint32(16,offset,true);
+ return new Blob([...local,...central,end.buffer],{type:"application/zip"});
+}
 function chatgptSetup(agents,mcpUrl){
  const profiles=agents.filter(a=>/^nomade-home-chatgpt(?:-|$)/.test(a.client_id));
  const profile=profiles.find(a=>a.scopes?.some(s=>s.scope==="mcp:read")&&a.scopes?.some(s=>s.scope==="mcp:propose"))||
@@ -290,7 +325,7 @@ function chatgptSetup(agents,mcpUrl){
   serverUrl:url,authentication:"OAuth",
   oauth:{clientId:profile?.client_id||"nomade-home-chatgpt",scopes:profile?.scopes?.map(s=>s.scope)||["mcp:read"]}};
  return `<section class="card connect-help"><h2>${uiText("Prepare my ChatGPT plugin","Préparer mon plugin ChatGPT")}</h2>
- <p class="sm">${uiText("In ChatGPT Plugins, add a custom MCP server. Copy these settings, choose OAuth with static credentials and leave the client secret blank.","Dans les plugins ChatGPT, ajoutez un serveur MCP personnalisé. Copiez ces paramètres, choisissez OAuth avec identifiants statiques et laissez le secret client vide.")}</p>
+ <p class="sm">${uiText("Upload the ZIP in ChatGPT’s plugin import flow. For manual setup, copy the settings below and choose OAuth with static credentials and no client secret.","Importez le ZIP dans ChatGPT. Pour une configuration manuelle, copiez les paramètres ci-dessous et choisissez OAuth avec identifiants statiques et sans secret client.")}</p>
  ${connectField(uiText("Plugin name","Nom du plugin"),config.name)}
  ${connectField("Description",config.description)}
  ${connectField(uiText("MCP URL","URL MCP"),config.serverUrl)}
@@ -298,7 +333,7 @@ function chatgptSetup(agents,mcpUrl){
  ${connectField(uiText("OAuth scopes","Autorisations OAuth"),config.oauth.scopes.join(" "))}
  ${profile?"":`<p class="sm">${uiText("Enable the reader using the exact callback shown by ChatGPT and the owner command in the ChatGPT card before signing in.","Avant de vous connecter, activez le lecteur avec le retour exact affiché par ChatGPT et la commande propriétaire de la carte ChatGPT.")}</p>`}
  <p class="sm">${uiText("Install the plugin in ChatGPT, approve access in NOMADE and ask for the project map in a new chat.","Installez le plugin dans ChatGPT, autorisez l’accès dans NOMADE et demandez la carte des projets dans un nouveau chat.")}</p>
- <button class="btn" type="button" data-chatgpt-config="${esc(JSON.stringify(config))}">${uiText("Download settings","Télécharger les paramètres")}</button></section>`;
+ <button class="btn" type="button" data-chatgpt-config="${esc(JSON.stringify(config))}">${uiText("Download plugin ZIP","Télécharger le plugin ZIP")}</button></section>`;
 }
 V.agents=async el=>{
  const r=await api("agents"),agents=Array.isArray(r.agents)?r.agents:[];
@@ -322,10 +357,12 @@ V.agents=async el=>{
  });
  $$("[data-copy]",el).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast(uiText("Copied","Copié"));}catch{toast(uiText("Could not copy. Select the text manually.","Copie impossible. Sélectionnez le texte manuellement."),true);}});
  $$("[data-chatgpt-config]",el).forEach(button=>button.onclick=()=>{
-  const config=JSON.stringify(JSON.parse(button.dataset.chatgptConfig),null,2);
-  const url=URL.createObjectURL(new Blob([config+"\n"],{type:"application/json"}));
+  let archive;
+  try{archive=chatgptArchive(JSON.parse(button.dataset.chatgptConfig));}
+  catch{toast(uiText("Check the HTTPS MCP address before downloading.","Vérifiez l’adresse MCP HTTPS avant le téléchargement."),true);return;}
+  const url=URL.createObjectURL(archive);
   const link=document.createElement("a");
-  link.href=url;link.download="nomade-chatgpt.json";document.body.append(link);link.click();link.remove();
+  link.href=url;link.download="nomade-chatgpt.zip";document.body.append(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
  });
 };
