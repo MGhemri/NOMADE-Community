@@ -13,15 +13,16 @@ import {vaultSpecs} from '../src/home-documentary-memory.mjs';
 const sha = v => createHash('sha256').update(v).digest('hex');
 const cloud = {clientId: 'nomade-home-chatgpt', redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect'};
 const NOTE = 'Private/Journal.md', HIDDEN = 'Private/Infrastructure.md';
+const proposalId = '00000000-0000-4000-8000-000000000009';
 
-async function snapshot(base, name, {commit, activation, marker, tamper = false}) {
+async function snapshot(base, name, {commit, activation, marker, tamper = false, receipts = []}) {
   const root = join(base, name);
   await mkdir(join(root, 'notes', 'Private'), {recursive: true, mode: 0o700}); await chmod(root, 0o700);
   const files = {[NOTE]: `# Journal ${marker}\n`, [HIDDEN]: '# Infra fictive\n'}, notes = [];
   for (const [p, t] of Object.entries(files)) { await writeFile(join(root, 'notes', p), t); notes.push({path: p, sha256: sha(t), bytes: Buffer.byteLength(t)}); }
   const cfg = {root, commit, activation};
   for (const [key, file, data] of [['manifestSha256', 'manifest.json', {commit, notes}], ['projectMapSha256', 'project-map.json', {schema_version: 1, approved_commit: commit, projects: [{id: 'fixture', name: 'Recette', notes: [NOTE, HIDDEN]}]}],
-    ['policySha256', 'mcp-policy.json', {approved_commit: commit, root_tree: sha(marker).slice(0, 40), withheld_paths: [HIDDEN]}]]) { const text = JSON.stringify(data); cfg[key] = sha(text); await writeFile(join(root, file), text); }
+    ['policySha256', 'mcp-policy.json', {approved_commit: commit, root_tree: sha(marker).slice(0, 40), withheld_paths: [HIDDEN], nrp: {schema: 1, receipts}}]]) { const text = JSON.stringify(data); cfg[key] = sha(text); await writeFile(join(root, file), text); }
   if (tamper) cfg.policySha256 = 'f'.repeat(64);
   return documentaryConfig({documentary: cfg}, cloud);
 }
@@ -31,6 +32,7 @@ const makeOpen = () => async profile => {
   const snap = await openHomeLocalVaultSnapshot(profile.root, {pin: profile, serviceOwnership: false});
   const memory = new ApprovedVaultMemory(snap.reader, {projectMap: snap.projectMap, readerIds: [documentaryReader]});
   return {generation: {commit: profile.commit, rootTree: (await snap.reader.snapshot()).rootTree}, assertPins: () => snap.assertPins(), toolSpecs: vaultSpecs, memory,
+    documentary: {reader: snap.reader, projectMap: snap.projectMap},
     authenticateRequest: async req => (req.token === 'ok' ? {id: documentaryReader, clientId: cloud.clientId, scopes: ['read']} : null)};
 };
 
@@ -38,7 +40,8 @@ async function world(t, {enabled = true} = {}) {
   const base = await mkdtemp(join(tmpdir(), 'nomade-home-refresh-'));
   t.after(() => rm(base, {recursive: true, force: true}));
   const p1 = await snapshot(base, 's1', {commit: 'a'.repeat(40), activation: '1'.repeat(32), marker: 'un'});
-  const p2 = await snapshot(base, 's2', {commit: 'b'.repeat(40), activation: '2'.repeat(32), marker: 'deux'});
+  const p2 = await snapshot(base, 's2', {commit: 'b'.repeat(40), activation: '2'.repeat(32), marker: 'deux',
+    receipts: [{proposal_id: proposalId, agent: 'nomade-chatgpt-proposer', state: 'published'}]});
   const file = {current: p1}; // the owner-protected profile file
   const stateFile = join(base, 'refresh-state.json');
   let clock = Date.parse('2026-11-30T12:00:00Z');
@@ -63,6 +66,7 @@ test('owner order: whole generation swaps atomically, requests stay on one gener
   const w = await world(t);
   const svc = w.make(); await svc.start();
   assert.equal(svc.consent(), w.p1.consent);
+  assert.equal(svc.current().receipts.has(proposalId), false);
   const f = svc.facade(), before = await f.authenticateRequest({token: 'ok'});
   w.file.current = w.p2; // the owner changes the protected profile first, then orders the refresh
   const o = w.order();
@@ -73,6 +77,7 @@ test('owner order: whole generation swaps atomically, requests stay on one gener
   assert.equal(svc.consent(), w.p2.consent, 'consent is the new generation\'s, never carried over');
   assert.notEqual(w.p1.consent, w.p2.consent);
   assert.deepEqual([svc.current().commit, svc.current().rootTree], ['b'.repeat(40), sha('deux').slice(0, 40)]);
+  assert.equal(svc.current().receipts.get(proposalId).state, 'published');
   await assert.rejects(svc.applyOrder(o), {status: 409});
   const state = JSON.parse(await readFile(w.stateFile, 'utf8'));
   assert.deepEqual([state.current.activation, state.previous.activation, state.pending, state.orders.length], [w.p2.activation, w.p1.activation, null, 1]);

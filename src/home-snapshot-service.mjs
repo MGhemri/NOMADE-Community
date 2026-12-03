@@ -62,7 +62,8 @@ export class HomeSnapshotService {
         if (!profile) throw Error('No owner-approved profile for this pin');
         // `isRetired` lets a generation keep answering requests it already accepted once a newer one is current (never new ones).
         const gen = await this.#open(profile, {isRetired: () => this.#profile !== null && this.#profile.activation !== profile.activation});
-        return {reader: {commit: gen.generation.commit, served: gen}, projectMap: {approved_commit: gen.generation.commit}, assertPins: () => gen.assertPins()};
+        return {reader: {commit: gen.generation.commit, served: gen, nrp: gen.documentary?.reader?.nrp},
+          projectMap: {approved_commit: gen.generation.commit}, assertPins: () => gen.assertPins()};
       },
       build: ({reader}) => reader.served
     });
