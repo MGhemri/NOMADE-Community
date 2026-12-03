@@ -18,19 +18,22 @@ test('UI and prototype contain no external URL (fonts, CDN, analytics, beacons)'
   for(const f of textFiles){
     const t=readFileSync(f,'utf8');
     for(const m of t.matchAll(/(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"'`)<]*/gi)){
-      const archiveSchema=f===join('ui','app.js')&&m[0]==='https://agent-plugins.org/schemas/1.0.0/';
-      assert.ok(W3C.test(m[0])||archiveSchema,f+' references '+m[0]);
+      assert.ok(W3C.test(m[0]),f+' references '+m[0]);
     }
     assert.doesNotMatch(t,/sendBeacon|XMLHttpRequest|WebSocket|EventSource|@import|importScripts|navigator\.serviceWorker|gtag|google-analytics|googletagmanager|segment|mixpanel|sentry/i,f);
   }
 });
 
-test('UI requests only the same-origin admin API and the packaged plugin icon',()=>{
+test('UI requests only the same-origin admin API and packaged plugin assets',()=>{
   const js=readFileSync('ui/app.js','utf8');
   const calls=[...js.matchAll(/\bfetch\(([^)]*)\)/g)].map(m=>m[1]);
   assert.equal(calls.length,2);
   assert.match(calls[0],/^"\/admin\/api\/"\+path/);
-  assert.equal(calls[1],'"/admin/ui/assets/nomade-chatgpt.png"');
+  assert.equal(calls[1],'"/admin/ui/assets/"+name');
+  const assets=[...js.match(/const paths=\[(.*?)\];/)[1].matchAll(/"([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(assets,["nomade-chatgpt-plugin.json","nomade-chatgpt-mcp.json","nomade-chatgpt-skill.md","nomade-chatgpt.png"]);
+  const installed=loadUiAssets();
+  for(const asset of assets)assert.ok(installed.has('/admin/ui/assets/'+asset),asset);
 });
 
 test('CSP refuses every cross-origin load and the pages only reference same-origin assets',()=>{
