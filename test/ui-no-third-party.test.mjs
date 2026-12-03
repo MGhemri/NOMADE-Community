@@ -31,7 +31,7 @@ test('UI requests only the same-origin admin API and packaged plugin assets',()=
   assert.match(calls[0],/^"\/admin\/api\/"\+path/);
   assert.equal(calls[1],'"/admin/ui/assets/"+name');
   const assets=[...js.match(/const paths=\[(.*?)\];/)[1].matchAll(/"([^"]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(assets,["nomade-chatgpt-plugin.json","nomade-chatgpt-mcp.json","nomade-chatgpt-skill.md","nomade-chatgpt.png"]);
+  assert.deepEqual(assets,["nomade-chatgpt-plugin.json","nomade-chatgpt-skill.md","nomade-chatgpt.png"]);
   const installed=loadUiAssets();
   for(const asset of assets)assert.ok(installed.has('/admin/ui/assets/'+asset),asset);
 });

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "nomade-chatgpt",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Read approved NOMADE projects and notes, and submit reports when authorized.",
   "extensions": {
     "com.openai": {
@@ -10,7 +10,8 @@
         "shortDescription": "Read approved NOMADE projects and notes, and submit reports when authorized.",
         "composerIcon": "./assets/nomade-chatgpt.png",
         "logo": "./assets/nomade-chatgpt.png"
-      }
+      },
+      "apps": "./.app.json"
     }
   }
 }

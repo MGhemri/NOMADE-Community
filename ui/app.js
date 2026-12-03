@@ -285,19 +285,15 @@ function connectProvider(p,agents,canRevoke,mcpUrl){
  (chatgpt?chatgptSetup(unified??profiles.find(a=>a.client_id===p.client)):"")+
  '<details '+(profiles.length?'':'open')+`><summary>${uiText("Connection guide","Guide de connexion")}</summary><ol>`+p.steps.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol>'+(p.key==='claude'?connectField(uiText("Add the marketplace","Ajouter le catalogue"),"/plugin marketplace add nomade-project/NOMADE-Community")+connectField(uiText("Install the plugin","Installer le plugin"),"/plugin install nomade-home@nomade"):"")+'</details></article>';
 }
-function chatgptArchive(config,{manifest,mcp,skill,icon}){
- const endpoint=new URL(config.serverUrl);
- if(endpoint.protocol!=="https:"||endpoint.username||endpoint.password||endpoint.search||endpoint.hash||
-    !["/vault/mcp","/vault/propose/mcp"].includes(endpoint.pathname))throw Error("Invalid NOMADE MCP URL");
- const profileScopes=config.oauth.scopes;
- const baseScopes=profileScopes.filter(scope=>scope==="openid"||scope==="offline_access");
- const server=mcp.mcpServers.nomade;
- const auth=server.extensions["com.openai"].auth;
- server.url=endpoint.href;
- auth.client.clientId=config.oauth.clientId;
- auth.defaultScopes=profileScopes.filter(scope=>!baseScopes.includes(scope));
- if(baseScopes.length)auth.baseScopes=baseScopes;
- const files={"plugin.json":manifest,"mcp.json":mcp};
+function chatgptAppReference(value){
+ const url=new URL(value.trim());
+ const match=/^\/plugins\/plugin_(asdk_app_[A-Za-z0-9_-]+)\/?$/.exec(url.pathname);
+ if(url.protocol!=="https:"||url.hostname!=="chatgpt.com"||url.port||url.username||url.password||!match)throw Error("Invalid ChatGPT connection URL");
+ return {id:match[1],url:url.origin+"/plugins/plugin_"+match[1]};
+}
+function chatgptArchive(connectionUrl,{manifest,skill,icon}){
+ const {id}=chatgptAppReference(connectionUrl);
+ const files={"plugin.json":manifest,".app.json":{apps:{nomade:{id}}}};
  // Small, uncompressed ZIP with a local header and a central record per file.
  const encoder=new TextEncoder(), local=[], central=[];
  let offset=0,centralSize=0;
@@ -325,18 +321,22 @@ function chatgptArchive(config,{manifest,mcp,skill,icon}){
 }
 function chatgptSetup(profile){
  if(!profile?.mcp_url||!profile.callback_host)return "";
- const config={serverUrl:profile.mcp_url,oauth:{clientId:profile.client_id,scopes:profile.scopes.map(s=>s.scope)}};
- return `<button class="btn" type="button" data-chatgpt-config="${esc(JSON.stringify(config))}">${uiText("Download the plugin for ChatGPT","Télécharger le plugin pour ChatGPT")}</button>
- <p class="xs muted">${uiText("In ChatGPT, import the ZIP as a plugin, then authorize NOMADE. The callback shown by ChatGPT must match the exact URL registered in NOMADE.","Dans ChatGPT, importez le ZIP comme plugin, puis autorisez NOMADE. L’URL de retour affichée par ChatGPT doit correspondre à celle enregistrée dans NOMADE.")}</p>`;
+ const key="nomade.chatgpt.connection."+profile.client_id;
+ return `<form class="connect-profile" data-chatgpt-download="${esc(key)}">
+ <label class="connect-field"><span>${uiText("ChatGPT connector page URL","URL de la fiche du connecteur ChatGPT")}</span>
+ <input class="input" type="url" name="connection" autocomplete="off" required value="${esc(store.get(key,""))}"></label>
+ <p class="xs muted">${uiText("First, create and authorize a custom MCP server in ChatGPT with the settings above. Paste the URL of its plugin page here, then import the personalized ZIP in the same ChatGPT account.","Créez puis autorisez d’abord un serveur MCP personnalisé dans ChatGPT avec les réglages ci-dessus. Collez ici l’URL de sa fiche, puis importez le ZIP personnalisé dans le même compte ChatGPT.")}</p>
+ <button class="btn" type="submit">${uiText("Download the plugin for ChatGPT","Télécharger le plugin pour ChatGPT")}</button>
+ </form>`;
 }
 async function chatgptAssets(){
- const paths=["nomade-chatgpt-plugin.json","nomade-chatgpt-mcp.json","nomade-chatgpt-skill.md","nomade-chatgpt.png"];
- const [manifest,mcp,skill,icon]=await Promise.all(paths.map(async name=>{
+ const paths=["nomade-chatgpt-plugin.json","nomade-chatgpt-skill.md","nomade-chatgpt.png"];
+ const [manifest,skill,icon]=await Promise.all(paths.map(async name=>{
   const response=await fetch("/admin/ui/assets/"+name);
   if(!response.ok)throw Error("Plugin asset unavailable");
   return name.endsWith(".json")?response.json():response.arrayBuffer();
  }));
- return {manifest,mcp,skill:new Uint8Array(skill),icon:new Uint8Array(icon)};
+ return {manifest,skill:new Uint8Array(skill),icon:new Uint8Array(icon)};
 }
 function agentMemoryForm(policy){
  if(!policy)return "";
@@ -413,11 +413,17 @@ V.agents=async el=>{
   finally{if(location.hash==="#/agents")render();}
  });
  $$("[data-copy]",el).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast(uiText("Copied","Copié"));}catch{toast(uiText("Could not copy. Select the text manually.","Copie impossible. Sélectionnez le texte manuellement."),true);}});
- $$("[data-chatgpt-config]",el).forEach(button=>button.onclick=async()=>{
+ $$("[data-chatgpt-download]",el).forEach(form=>form.onsubmit=async event=>{
+  event.preventDefault();
+  const field=form.elements.connection,button=form.querySelector("button[type=submit]");
+  let connection;
+  try{connection=chatgptAppReference(field.value);}
+  catch{toast(uiText("Paste the ChatGPT page URL for your custom MCP server.","Collez l’URL de la fiche de votre serveur MCP personnalisé dans ChatGPT."),true);field.focus();return;}
   let archive;
   button.disabled=true;
   try{
-   archive=chatgptArchive(JSON.parse(button.dataset.chatgptConfig),await chatgptAssets());
+   archive=chatgptArchive(connection.url,await chatgptAssets());
+   store.set(form.dataset.chatgptDownload,connection.url);
   }catch{toast(uiText("Plugin download failed. Please retry.","Téléchargement du plugin impossible. Réessayez."),true);return;}
   finally{button.disabled=false;}
   const url=URL.createObjectURL(archive);
