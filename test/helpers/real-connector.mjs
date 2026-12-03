@@ -105,7 +105,8 @@ export async function startRealConnector(t, {claude = false, antigravity = false
       return ask(p, {method: 'POST', body, headers: {...(p.startsWith('/interaction/') ? {Origin: origin} : {}), 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body)}});
     };
     const verifier = randomBytes(32).toString('base64url'), resource = origin + path;
-    const query = new URLSearchParams({client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: 'openid ' + scope, resource,
+    const query = new URLSearchParams({client_id: clientId, redirect_uri: redirectUri, response_type: 'code',
+      scope: [...new Set(['openid', ...scope.split(/\s+/)])].join(' '), resource,
       code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', state: randomBytes(12).toString('hex')});
     let response = await ask('/auth?' + query);
     const pages = [];

@@ -41,7 +41,7 @@ test('Claude, Antigravity and ChatGPT: connector, OAuth, consent, permissions, m
       const connector = profiles.get(`${client.name}/connector.json`);
       assert.ok(connector, 'a connector profile exists for the enrolled client');
       assert.deepEqual(connector.read, {url: s.origin + READ, transport: 'streamable-http',
-        oauth: {clientId: client.clientId, redirectUri: client.redirectUri, scope: 'mcp:read', pkce: true, issuer: s.origin}});
+        oauth: {clientId: client.clientId, redirectUri: client.redirectUri, scope: 'mcp:read openid offline_access', pkce: true, issuer: s.origin}});
       assert.ok(!JSON.stringify(connector).match(/activation|secret|password|key/i), 'no secret in the profile');
 
       // 2. Owner authentication is enforced: a wrong credential never yields a code.
@@ -54,9 +54,10 @@ test('Claude, Antigravity and ChatGPT: connector, OAuth, consent, permissions, m
       assert.ok(!denied.accessToken);
 
       // 4. ...or allow, and the consent page states the access being granted.
-      const granted = await s.authorize({clientId: client.clientId, redirectUri: client.redirectUri});
+      const granted = await s.authorize({clientId: client.clientId, redirectUri: client.redirectUri, scope: connector.read.oauth.scope});
       assert.equal(granted.tokenStatus, 200, JSON.stringify(granted.tokenBody));
       assert.ok(granted.accessToken);
+      assert.ok(granted.refreshToken, 'generated profile obtains a refresh token');
       assert.match(granted.scope ?? '', /mcp:read/);
       assert.ok(granted.pages.some(page => /mcp:read|lecture|read/i.test(page)), 'consent page names the permission');
 
@@ -85,16 +86,23 @@ test('Claude, Antigravity and ChatGPT: connector, OAuth, consent, permissions, m
       // 8. Revocation by the owner is immediate and durable, and requires a new consent afterwards.
       const before = await s.rpc(READ, granted.accessToken, 'tools/list', {});
       assert.equal(before.status, 200);
+      const refresh = refreshToken => granted.postForm('/token', {grant_type: 'refresh_token', client_id: client.clientId,
+        refresh_token: refreshToken, resource: s.origin + READ});
+      const renewed = await refresh(granted.refreshToken);
+      assert.equal(renewed.status, 200, 'issued refresh token is usable');
+      const renewedTokens = JSON.parse(renewed.text);
+      assert.equal((await s.rpc(READ, renewedTokens.access_token, 'tools/list', {})).status, 200);
       const revoked = await s.revokeClient(client.clientId);
       assert.ok(revoked.revoked.length >= 1, 'at least one grant revoked');
       assert.equal((await s.rpc(READ, granted.accessToken, 'tools/list', {})).status, 401, 'the revoked token is refused at once');
+      assert.equal((await refresh(renewedTokens.refresh_token)).status, 400, 'owner revocation also ends renewal');
       const again = await s.authorize({clientId: client.clientId, redirectUri: client.redirectUri});
       assert.equal(again.tokenStatus, 200, 'a new consent restores access');
       assert.equal((await s.rpc(READ, again.accessToken, 'tools/list', {})).status, 200);
     });
   }
 
-  await t.test('the values the three kits give the user are exactly the server profiles', async () => {
+  await t.test('the kits match the registered addresses and public resource permission', async () => {
     // The kits read the public OAuth discovery document: serve the REAL one from the real connector.
     const real = await s.publicRequest('/.well-known/oauth-protected-resource/vault/mcp');
     const fetchImpl = async (url, options) => {
@@ -108,7 +116,7 @@ test('Claude, Antigravity and ChatGPT: connector, OAuth, consent, permissions, m
       const connector = profiles.get(`${client.name}/connector.json`).read;
       const shown = (await checkInstance(s.origin, {client: client.name, fetchImpl})).connector;
       assert.deepEqual([shown.url, shown.clientId, shown.redirectUri ?? connector.oauth.redirectUri, shown.scope],
-        [connector.url, connector.oauth.clientId, connector.oauth.redirectUri, connector.oauth.scope], client.name);
+        [connector.url, connector.oauth.clientId, connector.oauth.redirectUri, 'mcp:read'], client.name);
       if (client.name !== 'chatgpt') assert.equal(shown.redirectUri, connector.oauth.redirectUri, client.name + ' callback is fixed and shown');
     }
     // Antigravity: what the installer writes is the server's own mcp_config.json entry.
