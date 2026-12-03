@@ -13,7 +13,7 @@ function view(response){
  runInNewContext(source.slice(start,end),{V,esc,uiText:(_en,fr)=>fr,displayLabel:v=>v,api:async()=>response,head:t=>'<h1>'+t+'</h1>',ic:()=>'',NA:(t,m)=>t+m,$$:()=>[]});
  return async()=>{const el={innerHTML:''};await V.agents(el);return el.innerHTML;};
 }
-const callback='https://chatgpt.com/connector_platform_oauth_redirect';
+const callbackHost='chatgpt.com';
 const profile=(id,extra={})=>({client_id:id,label:'Test',role:'Reader',mcp_url:'https://example.invalid/vault/mcp',scopes:[{scope:'mcp:read',label:'Lecture'}],...extra});
 
 test('connection center remains in the Agents route and parses as JavaScript',()=>{
@@ -50,7 +50,7 @@ test('unavailable API is not displayed as disconnected',async()=>{
 test('ChatGPT setup exports the configured unified profile without credentials',async()=>{
  const reader=profile('nomade-home-chatgpt');
  const scopes=['mcp:read','mcp:propose','openid','offline_access'];
- const unified=profile('nomade-home-chatgpt-memory',{callback_url:callback,scopes:scopes.map(scope=>({scope})),credential:'private-fixture'});
+ const unified=profile('nomade-home-chatgpt-memory',{callback_host:callbackHost,scopes:scopes.map(scope=>({scope})),credential:'private-fixture'});
  const html=await view({available:true,agents:[reader,unified]})();
  assert.equal([...html.matchAll(/data-chatgpt-config=/g)].length,1);
  assert.match(html,/Télécharger le plugin pour ChatGPT/);
@@ -60,18 +60,18 @@ test('ChatGPT setup exports the configured unified profile without credentials',
  assert.equal(config.oauth.clientId,unified.client_id);
  assert.deepEqual(config.oauth.scopes,scopes);
  assert.ok(html.includes('data-copy="'+scopes.join(' ')+'"'));
- assert.ok(html.includes('data-copy="'+callback+'"'));
+ assert.ok(html.includes('Domaine de retour : '+callbackHost));
  assert.ok(!encoded.includes('chatgpt.com'));
  assert.doesNotMatch(encoded,/private-fixture/);
 });
 test('ChatGPT offers the reader only when its own endpoint and callback are configured',async()=>{
- const reader=profile('nomade-home-chatgpt',{callback_url:callback});
+ const reader=profile('nomade-home-chatgpt',{callback_host:callbackHost});
  const settings={available:true,mcp_url:reader.mcp_url};
  const html=await view({...settings,agents:[reader]})();
  assert.match(html,/data-chatgpt-config=/);
  assert.match(html,/data-copy="mcp:read"/);
  assert.doesNotMatch(html,/mcp:propose|offline_access/);
- const incomplete=await view({...settings,agents:[{...reader,callback_url:null}]})();
+ const incomplete=await view({...settings,agents:[{...reader,callback_host:null}]})();
  assert.doesNotMatch(incomplete,/data-chatgpt-config=/);
 });
 test('ChatGPT ZIP contains a portable manifest and the configured OAuth transport',async()=>{
@@ -81,7 +81,7 @@ test('ChatGPT ZIP contains a portable manifest and the configured OAuth transpor
  const config={name:'Nomade ChatGPT',description:'Mémoire NOMADE',serverUrl:'https://demo.example/vault/mcp',
   oauth:{clientId:'nomade-home-chatgpt-memory',scopes:['mcp:read','mcp:propose','openid','offline_access'],accessToken:'private-fixture'}};
  const icon=readFileSync(new URL('../ui/assets/nomade-chatgpt.png',import.meta.url));
- const read=(name)=>readFileSync(new URL('../plugins/chatgpt/'+name,import.meta.url));
+ const read=(name)=>readFileSync(new URL('../ui/assets/chatgpt/'+name,import.meta.url));
  const manifest=JSON.parse(read('plugin.json'));
  const skill=read('skills/nomade-memory/SKILL.md');
  const assets=()=>({manifest,skill,icon,mcp:JSON.parse(read('connector.template.json'))});

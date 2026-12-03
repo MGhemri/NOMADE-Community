@@ -57,13 +57,15 @@ test('antigravity install refuses invalid config and bad address without writing
   } finally { server.close(); }
 });
 
-test('chatgpt kit has bilingual instructions and the exact client values', async () => {
+test('ChatGPT kit has bilingual instructions and an instance-neutral OAuth template', async () => {
   const text = await read('plugins/chatgpt/INSTRUCTIONS.md');
   assert.ok(text.includes('## Français') && text.includes('## English') && text.includes('project_resume'));
-  const template = JSON.parse(await read('plugins/chatgpt/connector.template.json'));
-  assert.equal(template.serverUrl, null);
-  assert.equal(template.oauth.clientId, 'nomade-home-chatgpt');
-  assert.equal(template.oauth.clientSecret, null);
+  const template = JSON.parse(await read('ui/assets/chatgpt/connector.template.json'));
+  const server = template.mcpServers.nomade;
+  assert.equal(server.url, null);
+  const auth = server.extensions['com.openai'].auth;
+  assert.deepEqual(auth.client, {mode:'provided', clientId:null, tokenEndpointAuthMethod:'none'});
+  assert.deepEqual(auth.defaultScopes, []);
   const readme = await read('plugins/chatgpt/README.md');
   assert.ok(readme.includes('--chatgpt-callback') && readme.includes('## English'));
 });

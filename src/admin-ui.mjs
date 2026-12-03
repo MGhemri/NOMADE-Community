@@ -15,9 +15,9 @@ const files=Object.freeze({
  '/admin/ui/assets/nomade-access-logo.png':['assets/nomade-access-logo.png','image/png'],
  '/admin/ui/assets/provider-chatgpt.png':['assets/provider-chatgpt.png','image/png'],
  '/admin/ui/assets/nomade-chatgpt.png':['assets/nomade-chatgpt.png','image/png'],
- '/admin/ui/assets/nomade-chatgpt-plugin.json':['../plugins/chatgpt/plugin.json','application/json; charset=utf-8'],
- '/admin/ui/assets/nomade-chatgpt-mcp.json':['../plugins/chatgpt/connector.template.json','application/json; charset=utf-8'],
- '/admin/ui/assets/nomade-chatgpt-skill.md':['../plugins/chatgpt/skills/nomade-memory/SKILL.md','text/plain; charset=utf-8'],
+ '/admin/ui/assets/nomade-chatgpt-plugin.json':['assets/chatgpt/plugin.json','application/json; charset=utf-8'],
+ '/admin/ui/assets/nomade-chatgpt-mcp.json':['assets/chatgpt/connector.template.json','application/json; charset=utf-8'],
+ '/admin/ui/assets/nomade-chatgpt-skill.md':['assets/chatgpt/skills/nomade-memory/SKILL.md','text/plain; charset=utf-8'],
  '/admin/ui/assets/provider-claude.svg':['assets/provider-claude.svg','image/svg+xml'],
  '/admin/ui/assets/provider-antigravity.svg':['assets/provider-antigravity.svg','image/svg+xml']
 });

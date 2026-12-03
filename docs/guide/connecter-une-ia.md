@@ -12,6 +12,8 @@ sudo node scripts/nomade-client-profiles.mjs --config /etc/nomade/config.json --
 
 Chaque dossier contient un `connector.json` avec l’adresse MCP, le client OAuth, le retour et les permissions à reporter dans l’interface de l’assistant. Sur une installation automatique, utilisez le profil `memory` pour lire et déposer avec une seule connexion. Pour Antigravity, `mcp_config.json` fournit une seule entrée NOMADE. Les profils excluent les secrets et les clés privées du serveur.
 
+Dans **Connecter mes IA → ChatGPT**, téléchargez le ZIP personnalisé une fois le client configuré. Importez-le dans ChatGPT puis autorisez NOMADE. Pour une connexion manuelle, copiez dans ChatGPT l’URL MCP, l’identifiant client OAuth et les permissions affichés. Laissez le secret client vide. Comparez si nécessaire le retour exact au champ `redirectUri` du profil privé exporté ci-dessus.
+
 Dans **Agents → Droits d’écriture**, le propriétaire peut choisir un assistant ou les trois, autoriser les dépôts et la création de projets, limiter le périmètre documentaire et fixer les quotas. La création est désactivée par défaut sur une installation neuve. Les règles de consentement documentaire continuent de s’appliquer.
 
 > **Claude** : un guide dédié, avec le plugin NOMADE, est disponible : [Connecter Claude](connecter-claude.md). Kits prêts à l'emploi pour [ChatGPT](../../plugins/chatgpt/README.md) et [Antigravity](../../plugins/antigravity/README.md).
