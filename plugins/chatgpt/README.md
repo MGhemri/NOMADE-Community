@@ -1,12 +1,16 @@
 # Nomade ChatGPT
 
-ChatGPT adds a custom MCP server as a **plugin** from its web interface, so there is no file to install: this kit gives the exact values and the memory behaviour.
+Connect ChatGPT to NOMADE using the ZIP from your instance or the custom MCP setup in ChatGPT.
 
 The public template leaves the server URL empty. In your private NOMADE dashboard, open **Connect assistants → ChatGPT → Download the plugin for ChatGPT**. Import the archive in ChatGPT and complete OAuth authorization. Manual setup through **Add custom MCP server** is also available using the values shown in the dashboard.
 
 Le modèle public ne contient aucune adresse d’instance. Dans votre console NOMADE, ouvrez **Connecter mes IA → ChatGPT → Télécharger Le plugin pour ChatGPT**. Importez l’archive dans ChatGPT, puis validez le consentement OAuth. Les paramètres affichés permettent aussi de créer le serveur MCP manuellement.
 
-A stock Community installation uses the standard read-only client. Report submission requires an enabled proposal profile and owner authorization. On instances with a combined read and proposal profile, the dashboard prepares that profile for a single plugin.
+The dashboard exports the unified memory profile when available. Its OAuth grant can cover approved reads and report submissions, subject to owner policy. Instances that configure only a reader export a read-only profile. For persistent sessions, the ZIP requests the renewal scopes in addition to the tool scopes.
+
+If ChatGPT opens NOMADE's login page, it is asking for an OAuth connection. A confirmation shown inside the chat can instead be an action approval. The NOMADE dashboard controls and revokes server access. ChatGPT controls confirmations for the connected app.
+
+Une connexion existante qui précède le renouvellement demande un nouveau consentement une fois. À la demande d’un rapport, vérifiez le reçu avant de relancer un dépôt. Les confirmations d’action dans ChatGPT se règlent dans l’application. Révoquez l’accès depuis **Connecter mes IA** sur NOMADE.
 
 ## Français
 

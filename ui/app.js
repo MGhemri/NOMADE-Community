@@ -287,12 +287,14 @@ function chatgptArchive(config,icon){
  if(endpoint.protocol!=="https:"||endpoint.username||endpoint.password||endpoint.search||endpoint.hash||
     !["/vault/mcp","/vault/propose/mcp"].includes(endpoint.pathname))throw Error("Invalid NOMADE MCP URL");
  const schema="https://agent-plugins.org/schemas/1.0.0/";
+ const baseScopes=config.oauth.scopes.filter(scope=>scope==="openid"||scope==="offline_access");
+ const defaultScopes=config.oauth.scopes.filter(scope=>!baseScopes.includes(scope));
  const files={
-  "plugin.json":{$schema:schema+"plugin.schema.json",name:"nomade-chatgpt",version:"1.0.0",description:config.description,
+  "plugin.json":{$schema:schema+"plugin.schema.json",name:"nomade-chatgpt",version:"1.1.0",description:config.description,
    extensions:{"com.openai":{interface:{displayName:config.name,shortDescription:config.description,composerIcon:"./assets/nomade-chatgpt.png",logo:"./assets/nomade-chatgpt.png"}}}},
   "mcp.json":{$schema:schema+"mcp.schema.json",mcpServers:{nomade:{type:"streamable-http",url:endpoint.href,
    extensions:{"com.openai":{auth:{type:"oauth",client:{mode:"provided",clientId:config.oauth.clientId,
-    tokenEndpointAuthMethod:"none"},defaultScopes:config.oauth.scopes}}}}}}
+    tokenEndpointAuthMethod:"none"},defaultScopes,...(baseScopes.length?{baseScopes}:{})}}}}}}
  };
  // Small, uncompressed ZIP with a local header and a central record per file.
  const encoder=new TextEncoder(), local=[], central=[];

@@ -51,7 +51,7 @@ export function openHomeProposeGateway({profile, pool, encryptionKey, reader, au
       async call(actor, name, args) {
         requireHomeProposer(actor, profile);
         if (!Object.hasOwn(toolSpecs, name)) throw problem(404, 'Unknown proposal operation');
-        if (agentMemory && ['project_init', 'vault_propose_note'].includes(name)) {
+        if (agentMemory && !toolSpecs[name].readOnly) {
           let settings;
           try { settings = (await agentMemory.read()).agents[profile.proposers.find(p => p.client === actor.clientId).who]; }
           catch { throw problem(503, 'Assistant policy unavailable'); }

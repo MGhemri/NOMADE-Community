@@ -50,7 +50,12 @@ export function makeServer({agents,hosts,origin=null,memory=new Memory(hash),aut
         return reply(res,200,status);
       }
       const actor=await authenticateRequest(req);
-      if(!actor){res.setHeader('WWW-Authenticate',resourceMetadata?'Bearer resource_metadata="'+new URL(resourceMetadata.resource).origin+'/.well-known/oauth-protected-resource'+new URL(resourceMetadata.resource).pathname+'"':'Bearer');return reply(res,401,{error:'Authentication required'});}
+      if(!actor){
+        const meta=resourceMetadata&&new URL(resourceMetadata.resource);
+        const invalid=meta&&/^Bearer /i.test(req.headers.authorization??'');
+        res.setHeader('WWW-Authenticate',meta?'Bearer resource_metadata="'+meta.origin+'/.well-known/oauth-protected-resource'+meta.pathname+'"'+(invalid?', error="invalid_token"':''):'Bearer');
+        return reply(res,401,{error:'Authentication required'});
+      }
       // Per-actor limit after authentication (AUD-31): returns seconds to wait, 0 when allowed.
       const wait=limitActor?limitActor(actor):0;
       if(wait>0){res.setHeader('Retry-After',String(wait));return reply(res,429,{error:'Too many requests'});}
@@ -59,7 +64,15 @@ export function makeServer({agents,hosts,origin=null,memory=new Memory(hash),aut
         const parsed=await body(req);
         if(Array.isArray(parsed))return reply(res,400,{error:'Batch messages unsupported'});
         const mcp=new Server({name:vaultOnly?'ai-memory-hub-approved-vault':'ai-memory-hub-demo',version:'0.1.0'},{capabilities:{tools:{}}});
-  mcp.setRequestHandler(ListToolsRequestSchema,async()=>({tools:Object.entries(toolSpecs).filter(([name,s])=>actor.scopes.includes(s.scope)&&allowedTool(actor,name)).map(([name,s])=>({name,description:s.description||(vaultOnly?'Approved private vault read: ':'Synthetic Sandbox operation: ')+name,annotations:{readOnlyHint:s.readOnly??s.scope==='read',destructiveHint:s.scope==='write',openWorldHint:s.openWorld??s.scope!=='read'},inputSchema:{type:'object',properties:s.properties,required:s.required,additionalProperties:false}}))}));
+        mcp.setRequestHandler(ListToolsRequestSchema,async()=>({tools:Object.entries(toolSpecs)
+          .filter(([name,s])=>actor.scopes.includes(s.scope)&&allowedTool(actor,name))
+          .map(([name,s])=>{
+            const scope='mcp:'+s.scope;
+            return {name,description:s.description||(vaultOnly?'Approved private vault read: ':'Synthetic Sandbox operation: ')+name,
+              annotations:{readOnlyHint:s.readOnly??s.scope==='read',destructiveHint:s.scope==='write',openWorldHint:s.openWorld??s.scope!=='read'},
+              ...(resourceMetadata?.scopes_supported?.includes(scope)?{_meta:{securitySchemes:[{type:'oauth2',scopes:[scope]}]}}:{}),
+              inputSchema:{type:'object',properties:s.properties,required:s.required,additionalProperties:false}};
+          })}));
         mcp.setRequestHandler(CallToolRequestSchema,async request=>{try{const value=await memory.call(actor,request.params.name,request.params.arguments??{});if(Object.hasOwn(toolSpecs,request.params.name)&&toolSpecs[request.params.name].serialization==='text')return {content:[{type:'text',text:JSON.stringify(value)}]};const structured=value&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,'content')?{note:value}:value;return {content:[{type:'text',text:JSON.stringify(value)}],structuredContent:structured};}catch(e){return {isError:true,content:[{type:'text',text:JSON.stringify({status:e.status||500,error:e.status?e.message:'Internal error'})}]};}});
         const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});
         res.once('close',()=>{void mcp.close().catch(()=>{});});

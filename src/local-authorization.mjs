@@ -193,22 +193,23 @@ const documentPolicy=cid=>homeMemory.has(cid)?consentNow(proposers.get(homeMemor
   if(typeof grantId!=='string'||!grantId)return false;
   const c=clients.get(cid),p=refreshPolicy.get(cid);
   if(!c||!p)return false;
-  try{
-   const proof=await consentStore.find(grantId);
-   if(!proof||proof.grantId!==grantId||proof.clientId!==cid||proof.audience!==resourceFor(cid))return false;
-   if(JSON.stringify(proof.scopes)!==JSON.stringify([...c.scopes].sort()))return false;
-   if(proof.policyHash!==refreshPolicyHash(c,p))return false;
-   if(!homeRefresh(cid))return true;
-   if(p.rolling)return proof.issuer===issuer&&await hasDocumentConsent(grantId,cid);
-   // Home: bound to this issuer, inside the absolute chain, and to the CURRENT documentary
-   // consent of this reader (a new generation without durable consent ends the session).
-   return matchesHomeRefreshConsent(proof,{issuer,chainSeconds:p.chainSeconds})&&await hasDocumentConsent(grantId,cid);
-  }catch{return false;}
+  const proof=await consentStore.find(grantId);
+  if(!proof||proof.grantId!==grantId||proof.clientId!==cid||proof.audience!==resourceFor(cid))return false;
+  if(JSON.stringify(proof.scopes)!==JSON.stringify([...c.scopes].sort()))return false;
+  if(proof.policyHash!==refreshPolicyHash(c,p))return false;
+  if(!homeRefresh(cid))return true;
+  if(p.rolling)return proof.issuer===issuer&&await hasDocumentConsent(grantId,cid);
+  return matchesHomeRefreshConsent(proof,{issuer,chainSeconds:p.chainSeconds})&&await hasDocumentConsent(grantId,cid);
  }
  const clientPolicy=(_ctx,client,t)=>client.clientId===introspectionClientId&&clients.has(t.clientId)&&t.aud===resourceFor(t.clientId);
  const allowedPolicy=documentConsentStore?async(ctx,client,t)=>clientPolicy(ctx,client,t)&&await hasDocumentConsent(t.grantId,t.clientId):clientPolicy;
  const provider=new Provider(issuer,{
   ...(ui?{renderError:async(ctx,out)=>{
+   if(ctx.oidc.route==='token'){
+    ctx.type='json';
+    ctx.body={error:out.error};
+    return;
+   }
    const invalidClient=out.error==='invalid_client';
    const message=invalidClient
     ? uiText("Ask the owner to enable this client with the exact callback URL, then restart the connection from your app.","Demandez au propriétaire d’activer ce client avec l’adresse de retour exacte, puis relancez la connexion depuis votre application.")
@@ -281,6 +282,18 @@ if(!grant||grant.isExpired||grant.clientId!==cid||!await hasDocumentConsent(gran
   },
   cookies:{keys:[cookieKey],...(secure?{short:{secure:true},long:{secure:true}}:{})},interactions:{url:(_ctx,i)=>'/interaction/'+i.uid}
  });
+ if(homeConnectorOrigin!==undefined){
+  const exchange=(ctx,outcome)=>{
+   const clientId=ctx.oidc.client?.clientId;
+   const grantType=ctx.oidc.params?.grant_type;
+   if(!homeRefresh(clientId)||!['authorization_code','refresh_token'].includes(grantType))return;
+   console.info('NOMADE OAuth exchange',JSON.stringify({clientId,grantType,outcome,
+    ...(outcome==='success'?{refreshIssued:typeof ctx.body?.refresh_token==='string'}:{status:ctx.status})}));
+  };
+  provider.on('grant.success',ctx=>exchange(ctx,'success'));
+  provider.on('grant.error',ctx=>exchange(ctx,'rejected'));
+  provider.on('server_error',ctx=>{if(ctx.oidc.route==='token')exchange(ctx,'unavailable');});
+ }
  if(secure&&!home)provider.proxy=true;
  const callbackHandler=provider.callback();
  const csrf=(uid,prompt,id)=>createHmac('sha256',csrfKey).update(JSON.stringify([uid,prompt,id])).digest('hex');

@@ -75,17 +75,18 @@ async function workspace() {
 }
 
 function client(server) {
-  const cookies = new Map();
-  return (path, {body, type, bearer} = {}) => new Promise((resolve, reject) => {
+  const cookies = new Map([['nomade_ui_language','fr']]);
+  return (path, {body, type, bearer, accept} = {}) => new Promise((resolve, reject) => {
     const headers = {Host: host, Cookie: [...cookies].map(p => p.join('=')).join('; ')};
     if (body) Object.assign(headers, {'Content-Length': Buffer.byteLength(body), 'Content-Type': type ?? 'application/x-www-form-urlencoded'});
     if (path.startsWith('/interaction/')) headers.Origin = home;
     if (bearer) headers.Authorization = `Bearer ${bearer}`;
     if (type === 'application/json') headers.Accept = 'application/json, text/event-stream';
+    if (accept) headers.Accept = accept;
     const req = request({host: '127.0.0.1', port: server.address().port, path, method: body ? 'POST' : 'GET', headers, agent: false, timeout: 5000}, res => {
       for (const raw of res.headers['set-cookie'] ?? []) { const [part] = raw.split(';'); const i = part.indexOf('='); cookies.set(part.slice(0, i), part.slice(i + 1)); }
       let text = ''; res.setEncoding('utf8'); res.on('data', c => text += c); res.on('error', reject);
-      res.on('end', () => resolve({status: res.statusCode, location: res.headers.location, text}));
+      res.on('end', () => resolve({status: res.statusCode, location: res.headers.location, headers:res.headers, text}));
     });
     req.on('error', reject); req.end(body);
   });
@@ -118,6 +119,12 @@ const proposeArgs = (target, over = {}) => ({operation: 'create', target_path: t
 test('Home proposals: separate client, audience, consent and catalogue; revocation and tree enforced at deposit', async t => {
   const w = await workspace();
   const db = new DatabaseSync(':memory:'), pool = fixturePool(db), owner = token();
+  const query = pool.query;
+  let failRefreshConsentRead = false;
+  pool.query = async (sql, args) => {
+    if (failRefreshConsentRead && args?.[0] === 'RefreshConsent') throw Error('Consent store temporarily unavailable');
+    return query(sql, args);
+  };
   const servers = [];
   t.after(async () => { for (const s of servers) await new Promise(r => s.close(r)); db.close(); await rm(w.root, {recursive: true, force: true}); });
   const documentary = documentaryConfig({documentary: w.cfg}, cloud);
@@ -130,7 +137,7 @@ test('Home proposals: separate client, audience, consent and catalogue; revocati
   const combined = {...cloud, clientId: cloud.clientId + '-memory'};
   let deposit = true;
   async function start({proposeConsent = propose.consent, withProposer = true, homeMemoryRefresh = true} = {}) {
-    const auth = makeLocalAuthorization({...options, homeDocumentConsent: documentary.consent, homeMemoryRefresh,
+    const auth = makeLocalAuthorization({...options, homeDocumentConsent: documentary.consent, homeMemoryRefresh, ui:true,
       ...(withProposer ? {homeProposeClient: {clientId: HOME_PROPOSER_CLIENT}, homeProposeConsent: proposeConsent,
         homeMemoryClients: [{clientId: combined.clientId, readerId: cloud.clientId, proposeId: HOME_PROPOSER_CLIENT}]} : {})});
     const clients = new Map([[cloud.clientId, {id: documentaryReader, scopes: ['mcp:read']}]]);
@@ -193,6 +200,14 @@ test('Home proposals: separate client, audience, consent and catalogue; revocati
   // The combined client uses one audience and requires explicit proposal scope.
   const readOnly = await authorize(client(server), owner, {c:combined,resource:readResource,scope:'mcp:read'});
   const both = await authorize(client(server), owner, {c:combined,resource:readResource,scope:'mcp:read mcp:propose'});
+  const list = await client(server)('/vault/mcp', {type:'application/json',bearer:both.access,
+    body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})});
+  const catalogue = JSON.parse(list.text).result.tools;
+  const tool = name => catalogue.find(item=>item.name===name);
+  assert.deepEqual(tool('vault_bootstrap_memory')._meta.securitySchemes,[{type:'oauth2',scopes:['mcp:read']}]);
+  assert.equal(tool('vault_get_proposal').annotations.readOnlyHint,true);
+  assert.deepEqual(tool('vault_submit_report')._meta.securitySchemes,[{type:'oauth2',scopes:['mcp:propose']}]);
+  assert.equal(tool('vault_submit_report').annotations.readOnlyHint,false);
   for (const grant of [readOnly,both])
     assert.equal(result(await call(c,'/vault/mcp',grant.access,'vault_bootstrap_memory',{})).isError ?? false,false);
   const request = proposeArgs('01_Inbox/AI_Proposals/idea-note-cc.md',{base});
@@ -207,6 +222,10 @@ test('Home proposals: separate client, audience, consent and catalogue; revocati
   // Quota from the profile (maxDrafts = 3).
   const report = {schema_version: 2, project_id: 'fixture', mission: 'plugin-recipe', revision: 1, at: '2026-12-02T20:00:00Z', source_ref: 'fictional test', summary: 'Report from the native tool', completed: ['Verified'], decisions: [{key:'transport', text:'MCP'}], blockers: [], next_actions: [], references: [], supersedes: []};
   const reportArgs = {report_json: JSON.stringify(report), base_commit_sha: base};
+  deposit = false;
+  assert.equal(result(await call(c, '/vault/mcp', both.access, 'vault_submit_report', reportArgs)).isError,true);
+  assert.equal(rows(),2);
+  deposit = true;
   const rejectedReport = result(await call(c, '/vault/propose/mcp', proposer.access, 'vault_submit_report', {...reportArgs, report_json: JSON.stringify({...report, author_agent:'spoof'})}));
   assert.equal(rejectedReport.isError, true);
   assert.equal(rows(), 2);
@@ -253,9 +272,9 @@ test('Home proposals: separate client, audience, consent and catalogue; revocati
     assert.match(grant.banner, /Persistent session|Session persistante/);
     assert.equal(typeof grant.refresh, 'string');
   }
-  const refresh = (target, value, scopes = {}) => client(target)('/token', form({
+  const refresh = (target, value, scopes = {}, accept) => client(target)('/token', {...form({
     grant_type: 'refresh_token', client_id: combined.clientId, refresh_token: value, ...scopes
-  }));
+  }),accept});
   const disabled = await start({homeMemoryRefresh: false});
   const short = await authorize(client(disabled), owner, {c:combined,resource:readResource,scope:'mcp:read'});
   assert.equal(short.refresh, undefined);
@@ -266,11 +285,18 @@ test('Home proposals: separate client, audience, consent and catalogue; revocati
   const day = 86400 * 1000;
   t.mock.timers.enable({apis: ['Date'], now: clock + 60 * day});
   const restarted = await start();
-  assert.equal((await call(client(restarted), '/vault/mcp', both.access, 'vault_bootstrap_memory', {})).status, 401);
+  const expired = await call(client(restarted), '/vault/mcp', both.access, 'vault_bootstrap_memory', {});
+  assert.equal(expired.status,401);
+  assert.match(expired.headers['www-authenticate'],/error="invalid_token"/);
   const escalation = await refresh(restarted, readOnly.refresh, {scope:'mcp:read mcp:propose'});
   assert.equal(escalation.status, 400);
   assert.equal(JSON.parse(escalation.text).error, 'invalid_scope');
-  const renewed = await refresh(restarted, both.refresh);
+  failRefreshConsentRead = true;
+  const unavailable = await refresh(restarted, both.refresh, {resource:readResource}, 'text/html');
+  assert.equal(unavailable.status,500);
+  assert.equal(JSON.parse(unavailable.text).error,'server_error');
+  failRefreshConsentRead = false;
+  const renewed = await refresh(restarted, both.refresh, {resource:readResource});
   assert.equal(renewed.status, 200, renewed.text);
   const tokens = JSON.parse(renewed.text);
   assert.notEqual(tokens.refresh_token, both.refresh);

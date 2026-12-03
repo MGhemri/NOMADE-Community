@@ -64,7 +64,7 @@ test('ChatGPT ZIP contains a portable manifest and the configured OAuth transpor
  const end=source.indexOf('function chatgptSetup(',start);
  const archive=runInNewContext(source.slice(start,end)+';chatgptArchive',{URL,TextEncoder,Blob});
  const config={name:'Nomade ChatGPT',description:'Mémoire NOMADE',serverUrl:'https://demo.example/vault/mcp',
-  oauth:{clientId:'nomade-home-chatgpt-memory',scopes:['mcp:read','mcp:propose'],accessToken:'private-fixture'}};
+  oauth:{clientId:'nomade-home-chatgpt-memory',scopes:['mcp:read','mcp:propose','openid','offline_access'],accessToken:'private-fixture'}};
  const icon=readFileSync(new URL('../ui/assets/nomade-chatgpt.png',import.meta.url));
  const zip=Buffer.from(await archive(config,icon).arrayBuffer());
  const entries={};
@@ -87,7 +87,8 @@ test('ChatGPT ZIP contains a portable manifest and the configured OAuth transpor
  const server=entries['mcp.json'].mcpServers.nomade;
  assert.equal(server.url,config.serverUrl);
  assert.deepEqual(server.extensions['com.openai'].auth,{
-  type:'oauth',client:{mode:'provided',clientId:config.oauth.clientId,tokenEndpointAuthMethod:'none'},defaultScopes:config.oauth.scopes
+  type:'oauth',client:{mode:'provided',clientId:config.oauth.clientId,tokenEndpointAuthMethod:'none'},
+  defaultScopes:['mcp:read','mcp:propose'],baseScopes:['openid','offline_access']
  });
  assert.doesNotMatch(zip.toString(),/private-fixture/);
  assert.throws(()=>archive({...config,serverUrl:config.serverUrl+'?token=private'}),/Invalid NOMADE MCP URL/);
