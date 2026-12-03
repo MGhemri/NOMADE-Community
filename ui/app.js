@@ -334,18 +334,20 @@ function chatgptSetup(agents,mcpUrl){
 function agentMemoryForm(policy){
  if(!policy)return "";
  const targets=[["all",uiText("All assistants","Tous les assistants")],...AI_PROVIDERS.map(p=>[p.key,p.name])];
- return `<section class="card connect-help"><h2>${uiText("Writing permissions","Droits d’écriture")}</h2>
- <form data-agent-memory>
- <label>${uiText("Apply to","Appliquer à")} <select name="target">${targets.map(([id,label])=>`<option value="${id}" ${id==="chatgpt"?"selected":""}>${esc(label)}</option>`).join("")}</select></label>
- <p><label><input type="checkbox" name="deposit"> ${uiText("Allow report submission","Autoriser le dépôt de rapports")}</label></p>
- <p><label><input type="checkbox" name="create"> ${uiText("Allow project creation","Autoriser la création de projets")}</label></p>
- <p><label>${uiText("Reports per day","Rapports par jour")} <input type="number" name="reports_per_day" min="1" max="50" required></label>
- <label>${uiText("Project creations per day","Créations de projets par jour")} <input type="number" name="projects_per_day" min="1" max="20" required></label></p>
- <p><label><input type="checkbox" name="all_projects"> ${uiText("All approved user projects","Tous les projets utilisateur approuvés")}</label></p>
+ return `<section class="card connect-help write-policy"><form data-agent-memory>
+ <header class="write-policy-head"><h2>${uiText("Writing permissions","Droits d’écriture")}</h2>
+ <label class="write-policy-target"><span>${uiText("Apply to","Appliquer à")}</span>
+ <select name="target">${targets.map(([id,label])=>`<option value="${id}" ${id==="chatgpt"?"selected":""}>${esc(label)}</option>`).join("")}</select></label></header>
+ <div class="write-policy-grid">
+ <section class="write-policy-option"><label class="write-policy-toggle"><span>${uiText("Allow report submission","Autoriser le dépôt de rapports")}</span><input type="checkbox" name="deposit"></label>
+ <label class="write-policy-quota"><span>${uiText("Reports per day","Rapports par jour")}</span><input type="number" name="reports_per_day" min="1" max="50" required></label></section>
+ <section class="write-policy-option"><label class="write-policy-toggle"><span>${uiText("Allow project creation","Autoriser la création de projets")}</span><input type="checkbox" name="create"></label>
+ <label class="write-policy-quota"><span>${uiText("Project creations per day","Créations de projets par jour")}</span><input type="number" name="projects_per_day" min="1" max="20" required></label></section>
+ </div>
+ <div class="write-policy-scope"><label class="write-policy-toggle"><span>${uiText("All approved user projects","Tous les projets utilisateur approuvés")}</span><input type="checkbox" name="all_projects"></label>
  <fieldset data-project-access><legend>${uiText("Authorized projects","Projets autorisés")}</legend>
- ${policy.projects.map(p=>`<label><input type="checkbox" name="project" value="${esc(p.id)}"> ${esc(p.name)}</label><br>`).join("")||`<p class="muted">${uiText("No user projects published yet.","Aucun projet utilisateur publié pour le moment.")}</p>`}
- </fieldset>
- <p><button class="btn primary" type="submit">${uiText("Save permissions","Enregistrer les droits")}</button></p>
+ <div class="write-policy-projects">${policy.projects.map(p=>`<label><input type="checkbox" name="project" value="${esc(p.id)}"> <span>${esc(p.name)}</span></label>`).join("")||`<p class="muted">${uiText("No user projects published yet.","Aucun projet utilisateur publié pour le moment.")}</p>`}</div></fieldset></div>
+ <footer class="write-policy-footer"><button class="btn primary" type="submit">${uiText("Save permissions","Enregistrer les droits")}</button></footer>
  </form></section>`;
 }
 function bindAgentMemoryForm(el,policy){
