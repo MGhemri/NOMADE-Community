@@ -27,7 +27,8 @@ export function refreshPolicyHash(client,policy){
   policy.chainSeconds,
   policy.idleSeconds,
   policy.requireOfflineAccess,
-  policy.allowHubRelay===true
+  policy.allowHubRelay===true,
+  ...(policy.rolling ? ['rolling'] : [])
  ])).digest('hex');
 }
 // Home refresh proof: bound to the issuer that recorded it and inside its absolute chain.
@@ -62,6 +63,7 @@ export function parseRefreshClients(value,clients,hubVaultResource=null){
 export function policyRefreshTtl(policy,token,now=Math.floor(Date.now()/1000)){
  if(!policy)throw Error('No refresh policy');
  if(!Number.isSafeInteger(token.iiat)||token.iiat>now||token.iiat<1)throw Error('Invalid refresh chain');
+ if(policy.rolling)return policy.idleSeconds;
  // The Grant itself expires at the chain bound, so a 1 s floor cannot extend it.
  return Math.max(1,Math.min(policy.idleSeconds,token.iiat+policy.chainSeconds-now));
 }

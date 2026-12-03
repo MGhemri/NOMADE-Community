@@ -11,6 +11,7 @@ import {missionClients} from './mission-clients.mjs';
 import {vaultClients} from './vault-clients.mjs';
 import {homeFixtureIdentity} from './home-fixture-identity.mjs';
 import {homeConnectorIdentity,parseAntigravityHomeClient,parseChatGptHomeClient,parseClaudeHomeClient} from './home-connector-identity.mjs';
+import {HOME_MEMORY_SESSION} from './home-session-refresh.mjs';
 import {REFRESH_CHAIN_SECONDS,exactResource,matchesHomeRefreshConsent,parseRefreshClients,policyRefreshTtl,refreshPolicyHash} from './refresh-policy.mjs';
 
 const account='owner';
@@ -56,7 +57,7 @@ function parseHomeProposeClient(client,readers){
 }
 const baseSend=send;
 
-export function makeLocalAuthorization({pool,port,clientId,redirectUri,scopes,ownerCredentialHash,encryptionKey,cookieKey,csrfKey,jwks,introspectionClientId,introspectionClientSecret,secure=false,acceptRequest,secondFactor,chatgptRedirectUri,chatgptRefreshEnabled=false,missionEnabled=false,antigravityRedirectUri,vaultEnabled=false,vaultChatgptRedirectUri,vaultAntigravityRedirectUri,vaultProposeEnabled=false,vaultClaudeProposeEnabled=false,vaultClaudeEnabled=false,vaultRelayEnabled=false,vaultAntigravityAppEnabled=false,vaultAntigravityRemoteEnabled=false,vaultClaudeCodeEnabled=false,refreshClients,passkeys=null,consentReauthSeconds=300,homeFixtureOrigin,homeConnectorOrigin,homeChatGptClient,homeDocumentConsent,homeDocumentary,homeClaudeClient,homeClaudeConsent,homeAntigravityClient,homeAntigravityConsent,homeProposeClient,homeProposeConsent,homeProposeClients,homeMemoryClients=[],homeAutoPublish=false,homeDurable=false,homeFixture=false,homeSessionRefresh,ui=false,legacyHub=null}){
+export function makeLocalAuthorization({pool,port,clientId,redirectUri,scopes,ownerCredentialHash,encryptionKey,cookieKey,csrfKey,jwks,introspectionClientId,introspectionClientSecret,secure=false,acceptRequest,secondFactor,chatgptRedirectUri,chatgptRefreshEnabled=false,missionEnabled=false,antigravityRedirectUri,vaultEnabled=false,vaultChatgptRedirectUri,vaultAntigravityRedirectUri,vaultProposeEnabled=false,vaultClaudeProposeEnabled=false,vaultClaudeEnabled=false,vaultRelayEnabled=false,vaultAntigravityAppEnabled=false,vaultAntigravityRemoteEnabled=false,vaultClaudeCodeEnabled=false,refreshClients,passkeys=null,consentReauthSeconds=300,homeFixtureOrigin,homeConnectorOrigin,homeChatGptClient,homeDocumentConsent,homeDocumentary,homeClaudeClient,homeClaudeConsent,homeAntigravityClient,homeAntigravityConsent,homeProposeClient,homeProposeConsent,homeProposeClients,homeMemoryClients=[],homeMemoryRefresh=true,homeAutoPublish=false,homeDurable=false,homeFixture=false,homeSessionRefresh,ui=false,legacyHub=null}){
  if(typeof ui!=='boolean')throw Error('Explicit UI switch required');
  // Consents may be given as a function so a controlled snapshot refresh can move them; the value is re-read on every check.
  const consentNow=v=>typeof v==='function'?v():v;
@@ -155,6 +156,7 @@ if(claude){
   if(Object.keys(homeSessionRefresh).some(id=>!homeReaders.has(id)))throw Error('Home session refresh only for Home readers');
   for(const [id,p] of parseRefreshClients(homeSessionRefresh,clients))refreshPolicy.set(id,p);
  }
+ if(homeMemoryRefresh)for(const id of homeMemory.keys())refreshPolicy.set(id,HOME_MEMORY_SESSION);
  if(refreshPolicy.size&&!secure)throw Error('Refresh policy requires HTTPS');
  for(const [id,pol] of refreshPolicy.entries()){
   const cl=clients.get(id);
@@ -164,6 +166,8 @@ if(claude){
  if(passkeys!==null&&(typeof passkeys?.authenticate!=='function'||!secure))throw Error('Passkeys require HTTPS');
  if(!Number.isSafeInteger(consentReauthSeconds)||consentReauthSeconds<0||consentReauthSeconds>600)throw Error('Invalid consent window');
  const offlineAllowed=c=>refreshPolicy.has(c.clientId);
+ const homeRefresh=cid=>homeReaders.has(cid)||homeMemory.has(cid);
+ const refreshWindow=p=>p.rolling?p.idleSeconds:p.chainSeconds;
  const allowedOidc=(c,s)=>s==='openid'||s==='offline_access'&&offlineAllowed(c);
  const interactionCsp=c=>"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "+new URL(c.redirectUri).origin+"; frame-ancestors 'none'; base-uri 'none'";
  const Adapter=createOidcAdapter({pool,encryptionKey,protectGrantRevocation:secure,replayError:()=>new errors.InvalidGrant('Authorization already consumed')});
@@ -194,7 +198,8 @@ const documentPolicy=cid=>homeMemory.has(cid)?consentNow(proposers.get(homeMemor
    if(!proof||proof.grantId!==grantId||proof.clientId!==cid||proof.audience!==resourceFor(cid))return false;
    if(JSON.stringify(proof.scopes)!==JSON.stringify([...c.scopes].sort()))return false;
    if(proof.policyHash!==refreshPolicyHash(c,p))return false;
-   if(!homeReaders.has(cid))return true;
+   if(!homeRefresh(cid))return true;
+   if(p.rolling)return proof.issuer===issuer&&await hasDocumentConsent(grantId,cid);
    // Home: bound to this issuer, inside the absolute chain, and to the CURRENT documentary
    // consent of this reader (a new generation without durable consent ends the session).
    return matchesHomeRefreshConsent(proof,{issuer,chainSeconds:p.chainSeconds})&&await hasDocumentConsent(grantId,cid);
@@ -233,8 +238,23 @@ if(!grant||grant.isExpired||grant.clientId!==cid||!await hasDocumentConsent(gran
   ...(refreshPolicy.size?{rotateRefreshToken:async ctx=>{
    const rt=ctx.oidc.entities.RefreshToken;
    if(!rt||!await hasValidRefreshConsent(rt.grantId,rt.clientId))throw new errors.InvalidGrant('Persistent session consent required');
+   const p=refreshPolicy.get(rt.clientId);
+   if(p.rolling){
+    // Extend the grant and its proofs together with the rotating refresh token.
+    // The adapter rejects these writes if the owner concurrently revokes the grant.
+    const [proof,document]=await Promise.all([consentStore.find(rt.grantId),documentConsentStore?.find(rt.grantId)]);
+    if(!proof||documentConsentStore&&!document)throw new errors.InvalidGrant('Persistent session consent required');
+    await consentStore.upsert(rt.grantId,proof,p.idleSeconds);
+    if(document)await documentConsentStore.upsert(rt.grantId,document,p.idleSeconds);
+    const grant=ctx.oidc.entities.Grant;
+    grant.exp=undefined;
+    grant.expiresIn=p.idleSeconds;
+    await grant.save();
+   }
    return true;
-  },revokeGrantPolicy:()=>true,issueRefreshToken:async(_ctx,c,source)=>{
+  },revokeGrantPolicy:()=>true,expiresWithSession:async(_ctx,source)=>
+   !source.scopes.has('offline_access')&&!(refreshPolicy.get(source.clientId)?.rolling&&await hasValidRefreshConsent(source.grantId,source.clientId)),
+  issueRefreshToken:async(_ctx,c,source)=>{
    const p=refreshPolicy.get(c.clientId);
    if(!p||!c.grantTypeAllowed('refresh_token'))return false;
    const hasOffline=source.scopes.has('offline_access');
@@ -244,7 +264,9 @@ if(!grant||grant.isExpired||grant.clientId!==cid||!await hasDocumentConsent(gran
    return true;
   }}:{}),
   findAccount:async(_ctx,id)=>id===account?{accountId:account,claims:async()=>({sub:account})}:undefined,
-  ttl:{AuthorizationCode:60,AccessToken:900,IdToken:900,Interaction:600,Session:1800,Grant:refreshPolicy.size?(_ctx,_grant,c)=>refreshPolicy.get(c?.clientId)?.chainSeconds??3600:3600,...(refreshPolicy.size?{RefreshToken:(_ctx,t)=>policyRefreshTtl(refreshPolicy.get(t.clientId),t)}:{})},
+  ttl:{AuthorizationCode:60,AccessToken:900,IdToken:900,Interaction:600,Session:1800,
+   Grant:refreshPolicy.size?(_ctx,_grant,c)=>refreshPolicy.get(c?.clientId)?.chainSeconds??3600:3600,
+   ...(refreshPolicy.size?{RefreshToken:(_ctx,t)=>policyRefreshTtl(refreshPolicy.get(t.clientId),t)}:{})},
   features:{
    devInteractions:{enabled:false},registration:{enabled:false},
    introspection:{enabled:homeConnectorOrigin===undefined,allowedPolicy},
@@ -287,13 +309,16 @@ if(!grant||grant.isExpired||grant.clientId!==cid||!await hasDocumentConsent(gran
  function render(res,d,requested,status=200,recent=false){
   const c=clients.get(d.params.client_id);
   const login=d.prompt.name==='login';
-  const scopeList=requested.map(s=>'<li>'+(ui?esc(SCOPE_TEXT()[s]??s)+' <span class="mono xs muted">'+esc(s)+'</span>':esc(s))+(s==='offline_access'?offlineText(c):'')+'</li>').join('');
+  const pRef=refreshPolicy.get(c.clientId);
+  const scopeList=requested.map(s=>'<li>'+(ui?esc(SCOPE_TEXT()[s]??s)+' <span class="mono xs muted">'+esc(s)+'</span>':esc(s))+(s==='offline_access'&&!pRef?.rolling?offlineText(c):'')+'</li>').join('');
   const token=csrf(d.uid,d.prompt.name,d.params.client_id);
   const nonce=passkeys&&!recent?randomBytes(16).toString('base64url'):null;
   const passkeyBlock=nonce?'<p><button type="button" data-passkey="/interaction/'+esc(d.uid)+'/passkey" data-csrf="'+token+'" data-mode="authenticate">'+(login?uiText("Sign in with a passkey","Se connecter avec une passkey"):uiText("Authorize with a passkey","Autoriser avec une passkey"))+`</button></p><p id="pk-msg" role="status"></p><p><small>${uiText("Fallback:","Ou, en secours :")}</small></p>`:'';
   const secretFields=recent?`<p>${uiText("Owner session verified less than","Session propriétaire vérifiée il y a moins de")} `+Math.ceil(consentReauthSeconds/60)+' min.</p>':`<label>${uiText("Owner secret credential","Identifiant secret propriétaire")}`+(documentConsentStore?'':` ${uiText("for testing","de test")}`)+'<input name="credential" type="password" maxlength="43" autocomplete="off"></label>'+(secure&&login?`<label>${uiText("Security code","Code de sécurité")}<input name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>`:'');
-  const pRef=refreshPolicy.get(c.clientId);
-  const persistBanner=!login&&pRef&&(!pRef.requireOfflineAccess||requested.includes('offline_access'))?`<p><strong>${uiText("Persistent session","Session persistante")}</strong> : ${uiText("automatic renewal for up to","renouvellement automatique borné à")} `+days(pRef.chainSeconds)+` ${uiText("days, with a limit of","jours maximum et")} `+days(pRef.idleSeconds)+` ${uiText("days of inactivity. You can revoke access at any time.","jours sans usage (révocable à tout moment).")}</p>`:'';
+  const persistBanner=!login&&pRef&&(!pRef.requireOfflineAccess||requested.includes('offline_access'))?`<p><strong>${uiText("Persistent session","Session persistante")}</strong> `+
+    (pRef.rolling?uiText("Access renews automatically and expires after","L’accès se renouvelle automatiquement et expire après")+ ' '+days(pRef.idleSeconds):
+    uiText("Automatic renewal for up to","Renouvellement automatique pendant")+ ' '+days(pRef.chainSeconds)+' '+uiText("days, ending after","jours maximum, interrompu après")+' '+days(pRef.idleSeconds))+
+    ` ${uiText("days of inactivity. You can revoke access at any time.","jours sans renouvellement. Vous pouvez révoquer l’accès à tout moment.")}</p>`:'';
   const isProposer=proposers.has(c.clientId)||homeMemory.has(c.clientId)&&requested.includes('mcp:propose');
   const clientFamily=homeMemory.get(c.clientId)?.readerId??c.clientId;
   const agentName=[claude?.clientId,PROPOSER_ID.claude].includes(clientFamily)?'Claude':[antigravity?.clientId,PROPOSER_ID.antigravity].includes(clientFamily)?'Antigravity':'ChatGPT Home';
@@ -338,7 +363,7 @@ const policy=documentPolicy(c.clientId);
   const persistent=Boolean(pRef&&(!pRef.requireOfflineAccess||requested.includes('offline_access')));
   // A persistent session always starts a new grant (new family), never extends an existing one.
   const reuse=!persistent&&d.grantId&&await hasDocumentConsent(d.grantId,c.clientId);
-  const grant=reuse?await provider.Grant.find(d.grantId):new provider.Grant({accountId:account,clientId:c.clientId});
+  const grant=reuse?await provider.Grant.find(d.grantId):new provider.Grant({accountId:account,clientId:c.clientId,...(persistent?{expiresIn:refreshWindow(pRef)}:{})});
   if(!grant||grant.accountId!==account||grant.clientId!==c.clientId)return null;
   // A new family receives every requested OIDC scope this client may hold (all shown at consent),
   // otherwise the provider would ask the owner a second time for the scopes of the previous grant.
@@ -351,9 +376,9 @@ const policy=documentPolicy(c.clientId);
    grant.addResourceScope(resourceFor(c.clientId),scopes.join(' '));
   }
   const grantId=await grant.save();
-  if(documentConsentStore)await documentConsentStore.upsert(grantId,{grantId,clientId:c.clientId,policy},persistent?pRef.chainSeconds:3600);
+  if(documentConsentStore)await documentConsentStore.upsert(grantId,{grantId,clientId:c.clientId,policy},persistent?refreshWindow(pRef):3600);
   if(persistent){
-   await consentStore.upsert(grantId,{grantId,clientId:c.clientId,audience:resourceFor(c.clientId),scopes:[...c.scopes].sort(),policyHash:refreshPolicyHash(c,pRef),consentedAt:Math.floor(Date.now()/1000),...(homeReaders.has(c.clientId)?{issuer}:{})},pRef.chainSeconds);
+   await consentStore.upsert(grantId,{grantId,clientId:c.clientId,audience:resourceFor(c.clientId),scopes:[...c.scopes].sort(),policyHash:refreshPolicyHash(c,pRef),consentedAt:Math.floor(Date.now()/1000),...(homeRefresh(c.clientId)?{issuer}:{})},refreshWindow(pRef));
   }
   return grantId;
  }
@@ -412,10 +437,10 @@ const policy=documentPolicy(c.clientId);
    if(secure?!acceptRequest(req):(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!==host))return send(res,403,`<h1>${uiText("Access denied","Accès refusé")}</h1>`);
    if(req.method==='GET'&&req.url?.startsWith('/auth?')){
     const q=new URLSearchParams(req.url.slice(6));
-    // OpenID Connect drops offline_access without prompt=consent: an opted-in Home reader
+    // OpenID Connect drops offline_access without prompt=consent: a Home client
     // asking for a persistent session always goes through the owner consent screen.
     const cid0=q.getAll('client_id'),scope0=q.getAll('scope');
-    if(cid0.length===1&&homeReaders.has(cid0[0])&&refreshPolicy.has(cid0[0])&&scope0.length===1&&scope0[0].split(/\s+/).includes('offline_access')&&!q.has('prompt')){
+    if(cid0.length===1&&homeRefresh(cid0[0])&&refreshPolicy.has(cid0[0])&&scope0.length===1&&scope0[0].split(/\s+/).includes('offline_access')&&!q.has('prompt')){
      q.set('prompt','consent');
      req.url='/auth?'+q;
     }

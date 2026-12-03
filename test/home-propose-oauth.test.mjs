@@ -11,6 +11,7 @@ import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
 import {createOidcAdapter, makeOidcCodec} from '../src/oidc-adapter.mjs';
+import {makeAdminGrantRevoker} from '../src/admin-grant-status.mjs';
 import {oauthGrantAuthority} from '../src/doc-grant-authority.mjs';
 import {verifiedTreeReader} from '../src/doc-tree-provider.mjs';
 import {antigravityDocumentaryReader, claudeDocumentaryReader, documentaryConfig, documentaryReader, homeConnectorMemory} from '../src/home-documentary-profile.mjs';
@@ -108,7 +109,8 @@ async function authorize(send, owner, {c, resource, scope}) {
   assert.equal(finished.status, 303);
   const result = await send('/token', form({grant_type: 'authorization_code', client_id: c.clientId, redirect_uri: c.redirectUri, code: new URL(finished.location).searchParams.get('code'), code_verifier: verifier}));
   assert.equal(result.status, 200, result.text);
-  return {access: JSON.parse(result.text).access_token, banner: page.text};
+  const data = JSON.parse(result.text);
+  return {access: data.access_token, refresh: data.refresh_token, banner: page.text};
 }
 
 const proposeArgs = (target, over = {}) => ({operation: 'create', target_path: target, base_commit_sha: over.base, proposed_content: 'Contenu fictif', rationale: 'Test', idempotency_key: over.key ?? 'idem-' + sha(target).slice(0, 12), ...over.rest});
@@ -127,8 +129,8 @@ test('Home proposals: separate client, audience, consent and catalogue; revocati
 
   const combined = {...cloud, clientId: cloud.clientId + '-memory'};
   let deposit = true;
-  async function start({proposeConsent = propose.consent, withProposer = true} = {}) {
-    const auth = makeLocalAuthorization({...options, homeDocumentConsent: documentary.consent,
+  async function start({proposeConsent = propose.consent, withProposer = true, homeMemoryRefresh = true} = {}) {
+    const auth = makeLocalAuthorization({...options, homeDocumentConsent: documentary.consent, homeMemoryRefresh,
       ...(withProposer ? {homeProposeClient: {clientId: HOME_PROPOSER_CLIENT}, homeProposeConsent: proposeConsent,
         homeMemoryClients: [{clientId: combined.clientId, readerId: cloud.clientId, proposeId: HOME_PROPOSER_CLIENT}]} : {})});
     const clients = new Map([[cloud.clientId, {id: documentaryReader, scopes: ['mcp:read']}]]);
@@ -244,6 +246,46 @@ test('Home proposals: separate client, audience, consent and catalogue; revocati
   const off = await start({withProposer: false});
   assert.equal((await call(client(off), '/vault/propose/mcp', proposer.access, 'vault_list_proposals', {})).status, 404);
   assert.equal((await call(client(off), '/vault/mcp', reader.access, 'vault_bootstrap_memory', {})).status, 200);
+
+  assert.equal(proposer.refresh, undefined, 'a standalone proposer receives no refresh token');
+  const offline = await authorize(client(server), owner, {c:combined,resource:readResource,scope:'mcp:read mcp:propose openid offline_access'});
+  for (const grant of [readOnly, both, offline]) {
+    assert.match(grant.banner, /Persistent session|Session persistante/);
+    assert.equal(typeof grant.refresh, 'string');
+  }
+  const refresh = (target, value, scopes = {}) => client(target)('/token', form({
+    grant_type: 'refresh_token', client_id: combined.clientId, refresh_token: value, ...scopes
+  }));
+  const disabled = await start({homeMemoryRefresh: false});
+  const short = await authorize(client(disabled), owner, {c:combined,resource:readResource,scope:'mcp:read'});
+  assert.equal(short.refresh, undefined);
+  assert.equal((await refresh(disabled, both.refresh)).status, 400);
+  assert.equal((await refresh(reconsented, both.refresh)).status, 400);
+
+  const clock = Date.now();
+  const day = 86400 * 1000;
+  t.mock.timers.enable({apis: ['Date'], now: clock + 60 * day});
+  const restarted = await start();
+  assert.equal((await call(client(restarted), '/vault/mcp', both.access, 'vault_bootstrap_memory', {})).status, 401);
+  const escalation = await refresh(restarted, readOnly.refresh, {scope:'mcp:read mcp:propose'});
+  assert.equal(escalation.status, 400);
+  assert.equal(JSON.parse(escalation.text).error, 'invalid_scope');
+  const renewed = await refresh(restarted, both.refresh);
+  assert.equal(renewed.status, 200, renewed.text);
+  const tokens = JSON.parse(renewed.text);
+  assert.notEqual(tokens.refresh_token, both.refresh);
+  assert.equal(result(await call(client(restarted), '/vault/mcp', tokens.access_token, 'vault_bootstrap_memory', {})).isError ?? false, false);
+  assert.equal((await refresh(restarted, offline.refresh)).status, 200);
+
+  t.mock.timers.setTime(clock + 120 * day);
+  assert.equal((await refresh(restarted, readOnly.refresh)).status, 400, 'idle grant expired');
+  const nextRenewal = await refresh(restarted, tokens.refresh_token);
+  assert.equal(nextRenewal.status, 200, nextRenewal.text);
+  const current = JSON.parse(nextRenewal.text);
+  const revokeFromDashboard = makeAdminGrantRevoker({pool, encryptionKey:options.encryptionKey});
+  assert.equal((await revokeFromDashboard(combined.clientId)).complete, true);
+  assert.equal((await refresh(restarted, current.refresh_token)).status, 400);
+  assert.equal((await call(client(restarted), '/vault/mcp', current.access_token, 'vault_bootstrap_memory', {})).status, 401);
 });
 
 test('Without ChatGPT, Antigravity defaults to mcp:propose, rejects foreign scopes, and describes conforming publication in consent', async t => {

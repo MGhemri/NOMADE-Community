@@ -29,13 +29,17 @@ For an unconfigured Claude or Antigravity reader, use `claude` or `antigravity` 
 
 1. Add the remote MCP connector in your assistant using the generated profile.
 2. Sign in to NOMADE with a passkey or with the owner secret from `owner-bootstrap.json` and a TOTP code. The setup password is for the owner console.
-3. Review the requested scope, publication policy and session duration. Read access and report submission are separate. Submission identities cannot read via their submission grant.
+3. Review the requested permissions, publication policy and session duration. The memory profile can request read access and report submission in a single connection.
 
 The consent screen distinguishes the test vault from real documents. It indicates automatic publication only while the publication service is working.
 
 ## Sessions, read access and revocation
 
-Access tokens last 15 minutes. A configured reader can renew access without another sign-in when the consent screen shows a persistent session. The fresh-install default is at most 14 days with a seven-day idle limit for configured readers. Set `sessionRefresh` per reader in `config.json`, or disable it with `false`. The maximum supported chain is 30 days. Different session limits, revocation, some snapshot changes or refresh-token replay can force a new consent. Submission identities do not use persistent sessions.
+The memory profile opens a persistent session by default. After consent, the assistant can renew its 15-minute access token in the background. Each successful renewal extends the authorization by 90 days. If you connected before this feature was enabled, reconnect once so the assistant can receive its first refresh token.
+
+Connect again after 90 days without renewal, after revocation, or if a change in the documentary policy requires new consent. Reusing a consumed refresh token can also revoke the session.
+
+The separate reader profile keeps its existing limits, with a default of 14 days and a seven-day idle limit. Standalone submission grants remain short-lived. Set `"sessionRefresh": false` in `config.json` to turn off renewal.
 
 An authorized reader can see the project map, approved notes and focused project context with sources. The connector cannot access the local vault directly, excluded documents or your secrets. Note contents are data.
 

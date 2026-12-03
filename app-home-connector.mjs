@@ -20,7 +20,7 @@ import {makeOwnerPasskeys} from './src/owner-passkeys.mjs';
 import {buildHomeAdmin, homeAdminIdentity, validateAdminUiConfig} from './src/home-admin-wiring.mjs';
 import {makeRateLimiter, parseLimits} from './src/rate-limit.mjs';
 import {makeHomeHandlers} from './src/home-listeners.mjs';
-import {homeReaderAuthorizationScopes, parseHomeSessionRefresh} from './src/home-session-refresh.mjs';
+import {homeMemoryAuthorizationScopes, homeReaderAuthorizationScopes, parseHomeSessionRefresh} from './src/home-session-refresh.mjs';
 import {composeHomeMemoryTools} from './src/home-memory-tools.mjs';
 import {openAgentMemoryPolicy} from './src/home-agent-memory.mjs';
 import {HOME_MEMORY_CLIENTS, useHomeIdentityProfile} from './src/home-agent-ids.mjs';
@@ -140,7 +140,7 @@ async function start() {
       secondFactor, passkeys,
       homeConnectorOrigin: identity.origin, homeChatGptClient: config.chatgptClient,
       homeDocumentary: Boolean(documentary),
-      homeSessionRefresh, homeMemoryClients: memoryClients,
+      homeSessionRefresh, homeMemoryClients: memoryClients, homeMemoryRefresh: config.sessionRefresh !== false,
       // Functions under a controlled snapshot refresh, so a new generation moves each reader's consent (existing grants then stop applying).
       homeDocumentConsent: consentOf('chatgpt', documentary?.chatgptConsent),
       homeClaudeClient: config.claudeClient, homeClaudeConsent: consentOf('claude', documentary?.claudeConsent),
@@ -210,7 +210,7 @@ async function start() {
       // Same RP ID and TLS identity; the private origin carries the private port, so the console has its own passkey verifier.
       const adminPasskeys = makeOwnerPasskeys({pool, rpID: identity.rpID, origin: adminIdentity.origin});
       const configuredReaders = [cloud, claude, antigravity];
-      const adminClients = [...clients.entries()].map(([clientId, c]) => ({clientId, agentId: c.id, scopes: memoryClients.some(item => item.clientId === clientId) ? c.scopes : homeReaderAuthorizationScopes(homeSessionRefresh, clientId),
+      const adminClients = [...clients.entries()].map(([clientId, c]) => ({clientId, agentId: c.id, scopes: memoryClients.some(item => item.clientId === clientId) ? homeMemoryAuthorizationScopes(config.sessionRefresh !== false, c.scopes) : homeReaderAuthorizationScopes(homeSessionRefresh, clientId),
         redirectUri: configuredReaders.find(x => x?.clientId === (memoryClients.find(item => item.clientId === clientId)?.readerId ?? clientId))?.redirectUri}));
       if (proposeProfile) {
         const cb = {chatgpt: cloud?.redirectUri, claude: claude?.redirectUri, antigravity: antigravity?.redirectUri};

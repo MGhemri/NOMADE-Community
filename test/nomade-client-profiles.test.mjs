@@ -48,7 +48,7 @@ test('native memory ships one connector per configured assistant', () => {
     assert.deepEqual(Object.keys(profile),['memory']);
     assert.equal(profile.memory.url,origin+'/vault/mcp');
     assert.equal(profile.memory.oauth.clientId,'nomade-home-'+name+'-memory');
-    assert.equal(profile.memory.oauth.scope,'mcp:read mcp:propose');
+    assert.equal(profile.memory.oauth.scope,'mcp:read mcp:propose openid offline_access');
   }
   assert.deepEqual(Object.keys(profiles.get('antigravity/mcp_config.json').mcpServers),['nomade']);
 });

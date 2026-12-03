@@ -6,7 +6,7 @@ import {parseArgs} from 'node:util';
 import {homeConnectorIdentity, parseAntigravityHomeClient, parseChatGptHomeClient, parseClaudeHomeClient} from '../src/home-connector-identity.mjs';
 import {HOME_MEMORY_CLIENTS} from '../src/home-agent-ids.mjs';
 import {HOME_PROPOSERS} from '../src/home-propose-profile.mjs';
-import {homeReaderAuthorizationScopes, parseHomeSessionRefresh} from '../src/home-session-refresh.mjs';
+import {homeMemoryAuthorizationScopes, homeReaderAuthorizationScopes, parseHomeSessionRefresh} from '../src/home-session-refresh.mjs';
 
 // Allow-list connection settings. Never copy the server configuration, activation pins or credentials.
 export function clientProfiles(config) {
@@ -30,7 +30,8 @@ export function clientProfiles(config) {
     });
     const read = thatClient(reader.clientId, identity.resource, homeReaderAuthorizationScopes(refresh, reader.clientId).join(' '));
     const propose = proposerNames.includes(name) ? thatClient(HOME_PROPOSERS[name].client, identity.proposeResource, 'mcp:propose') : null;
-    const memory=config.agentMemory===true&&propose?thatClient(HOME_MEMORY_CLIENTS[name], identity.resource, 'mcp:read mcp:propose'):null;
+    const memoryScopes = homeMemoryAuthorizationScopes(config.sessionRefresh !== false, ['mcp:read', 'mcp:propose']);
+    const memory=config.agentMemory===true&&propose?thatClient(HOME_MEMORY_CLIENTS[name], identity.resource, memoryScopes.join(' ')):null;
     files.set(name + '/connector.json', memory ? {memory} : {read, ...(propose ? {propose} : {})});
     if (name === 'antigravity') {
       const entry = connector => ({serverUrl: connector.url, oauth: {clientId: connector.oauth.clientId}});

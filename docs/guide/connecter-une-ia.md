@@ -50,16 +50,15 @@ Téléchargez de nouveau le plugin depuis le tableau de bord et reconnectez le l
    - le mode de publication (automatique seulement si le service de publication a prouvé son fonctionnement récent) ;
    - la durée du consentement, et la session persistante si elle est accordée.
 
-La lecture et le dépôt sont **deux autorisations distinctes**. Un lecteur ne peut pas déposer, et un déposant ne peut pas lire.
+Le profil `memory` réunit la lecture et le dépôt dans une seule connexion. Le propriétaire accorde les permissions affichées séparément. Avec le profil de lecture seul, l’assistant peut lire les notes approuvées.
 
 ## Sessions et reconnexion
 
-Un jeton d'accès vaut **15 minutes**. Pour éviter de vous reconnecter sans cesse, un **lecteur** peut tenir une **session persistante** : son assistant renouvelle seul l'accès, sans nouvelle connexion. La page de consentement l'annonce par la mention « Session persistante ».
+Le profil `memory` ouvre une session persistante par défaut. Après l’accord initial, l’assistant peut renouveler en arrière-plan son jeton d’accès de **15 minutes**. Chaque renouvellement prolonge l’autorisation de **90 jours**. Si votre connexion a été créée avant l’activation de cette fonction, reconnectez une fois l’assistant pour qu’il reçoive son premier jeton de renouvellement.
 
-- **Activation** : par assistant, dans `sessionRefresh` de `config.json`. `nomade-init` l'active par défaut pour chaque lecteur configuré : 14 jours au plus, interrompue après 7 jours sans usage. Pour la désactiver, passez `--no-session-refresh` à `nomade-init`, ou mettez `"sessionRefresh": false`.
-- **Bornes** : 30 jours au plus. Au-delà, ou après la période d'inactivité, un nouveau consentement est demandé.
-- **Fin de session** : la session s'arrête si vous la révoquez, si vous changez ses bornes, si une nouvelle génération documentaire exige un nouveau consentement, ou si un même jeton de renouvellement est rejoué ou utilisé deux fois en parallèle (toute la famille est alors révoquée).
-- Les identités de **dépôt** n'ont jamais de session persistante.
+Un nouvel accord est nécessaire après 90 jours sans renouvellement, une révocation, ou si une modification du périmètre documentaire exige un nouveau consentement. La réutilisation d’un jeton de renouvellement déjà consommé peut aussi révoquer l’autorisation.
+
+Pour les anciens profils séparés, le lecteur garde sa limite habituelle de 14 jours et de 7 jours sans renouvellement avec les réglages par défaut. Le profil réservé au dépôt reste de courte durée. Le réglage `"sessionRefresh": false` de `config.json` désactive le renouvellement.
 
 ## Ce que voit une IA
 
@@ -71,4 +70,4 @@ Le texte des notes est traité comme une **donnée**, jamais comme une instructi
 
 ## Révoquer
 
-La révocation d'un client est immédiate et définitive : ses accès sont refusés dès la requête suivante, même après un redémarrage. Pour révoquer, utilisez l'outil propriétaire `scripts/nomade-owner-grants.mjs` sur le serveur. Pour l'utiliser de nouveau, il faut un nouveau consentement.
+Dans le tableau de bord, ouvrez **Connecter les assistants** et révoquez l’accès de l’assistant concerné. La révocation s’applique dès la requête suivante et persiste après un redémarrage. Sur le serveur, la commande propriétaire `scripts/nomade-owner-grants.mjs` permet aussi de révoquer des accès. Pour reconnecter l’assistant, accordez de nouveau les permissions.

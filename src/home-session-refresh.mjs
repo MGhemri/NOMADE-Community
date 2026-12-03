@@ -7,6 +7,11 @@ import {MAX_CHAIN_SECONDS, MIN_POLICY_SECONDS} from './refresh-policy.mjs';
 
 // Default written by nomade-init for new installations (revocable, editable).
 export const HOME_SESSION_DEFAULT = Object.freeze({chainSeconds: 14 * 86400, idleSeconds: 7 * 86400});
+export const HOME_MEMORY_SESSION = Object.freeze({rolling: true, idleSeconds: 90 * 86400, requireOfflineAccess: false});
+
+export function homeMemoryAuthorizationScopes(enabled, scopes) {
+  return enabled ? [...scopes, 'openid', 'offline_access'] : scopes;
+}
 
 export function homeReaderAuthorizationScopes(policy, clientId) {
   return Object.hasOwn(policy ?? {}, clientId) ? ['mcp:read', 'openid', 'offline_access'] : ['mcp:read'];

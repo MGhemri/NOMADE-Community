@@ -9,7 +9,7 @@
 // personal value; the Git identity is neutral and local to this repository.
 import {execFile} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-import {lstat, mkdir, readdir, readFile, realpath, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, readdir, realpath, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
@@ -17,10 +17,11 @@ import {promisify} from 'node:util';
 import {validatePolicy} from '../src/doc-applier.mjs';
 import {readGuideSource, syncGuide} from '../src/system-guide.mjs';
 import {parseVaultAuthorization} from '../src/vault-authorization.mjs';
+import {installedCommunityRelease} from '../src/community-updates.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_GUIDE = join(HERE, '..', 'docs', 'guide');
-export const productVersion = async () => JSON.parse(await readFile(join(HERE, '..', 'package.json'), 'utf8')).version;
+export const productVersion = async () => (await installedCommunityRelease()).version;
 
 const run = promisify(execFile);
 const AGENTS = `# Instructions pour les agents IA

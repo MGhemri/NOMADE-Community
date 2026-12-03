@@ -39,7 +39,7 @@ export async function initConfig({configDir, origin, adminPort = 8443, chatgptCa
   if (sessionRefresh) {
     const readers = Object.entries({chatgpt: config.chatgptClient, claude: config.claudeClient, antigravity: config.antigravityClient}).filter(([, c]) => c);
     if (readers.length) config.sessionRefresh = Object.fromEntries(readers.map(([agent]) => [agent, {...HOME_SESSION_DEFAULT}]));
-  }
+  } else config.sessionRefresh = false;
   validateAdminUiConfig(config.adminUi, {ownerCredentialHash: config.ownerCredentialHash, hasDocumentary: true});
   const bootstrap = {origin: identity.origin, console: 'https://' + identity.rpID + ':' + adminPort + '/admin',
     ownerCredential, adminCredential, ownerTotp: `otpauth://totp/NOMADE:owner?secret=${base32(Buffer.from(ownerTotpKey, 'base64url'))}&issuer=NOMADE`};
