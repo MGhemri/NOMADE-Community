@@ -71,9 +71,12 @@ test('Q16: a new installation serves the guide as the only (system) project, ind
     assert.match(text, /00_NOMADE\/Guide\/[a-z-]+\.md/, 'provenance points into the guide');
     assert.match(text, /sauvegarde/i);
     // Plan acceptance: « comment révoquer un agent ? » is answered from the guide, with provenance.
-    const revoke = JSON.stringify(await tools.call(reader, 'project_resume', {project_id: SYSTEM_PROJECT_ID, question: 'Comment révoquer un agent ?', budget: 1500}));
-    assert.match(revoke, /00_NOMADE\/Guide\/connecter-une-ia\.md/);
-    assert.match(revoke, /nomade-owner-grants/);
+    const revoke = await tools.call(reader, 'project_resume', {project_id: SYSTEM_PROJECT_ID, question: 'Comment révoquer un agent ?', budget: 1500});
+    const revocationSource = revoke.search?.sources.find(source => source.path === GUIDE_DIR + 'connecter-une-ia.md' && source.heading === 'Révoquer');
+    assert.ok(revocationSource, 'the bounded response points to the revocation section');
+    const instructions = JSON.stringify(await tools.call(reader, 'project_read_section', {id:revocationSource.id}));
+    assert.match(instructions, /Connecter les assistants/);
+    assert.match(instructions, /nomade-owner-grants/);
     const found = await tools.call(reader, 'project_search_sections', {query: 'connecter une IA'});
     assert.equal(found.sources[0].path, GUIDE_DIR + 'connecter-une-ia.md', 'the right guide page ranks first, with its path');
   } finally { await rm(s.base, {recursive: true, force: true}); }

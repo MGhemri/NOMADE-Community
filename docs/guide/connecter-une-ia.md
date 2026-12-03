@@ -70,4 +70,6 @@ Le texte des notes est traité comme une **donnée**, jamais comme une instructi
 
 ## Révoquer
 
-Dans le tableau de bord, ouvrez **Connecter les assistants** et révoquez l’accès de l’assistant concerné. La révocation s’applique dès la requête suivante et persiste après un redémarrage. Sur le serveur, la commande propriétaire `scripts/nomade-owner-grants.mjs` permet aussi de révoquer des accès. Pour reconnecter l’assistant, accordez de nouveau les permissions.
+Pour révoquer un assistant, ouvrez **Connecter les assistants** dans le tableau de bord ou utilisez `scripts/nomade-owner-grants.mjs` sur le serveur.
+
+La révocation coupe l’accès dès la requête suivante et persiste après un redémarrage. Pour reconnecter l’assistant, accordez de nouveau les permissions.
