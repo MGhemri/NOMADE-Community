@@ -6,7 +6,7 @@ For an existing installation, use a Community release that includes `update.sh`.
 Pour une installation existante, choisissez une release Community qui fournit `update.sh`.
 
 ```bash
-TAG='<tag exact de la release cible>'
+TAG='v1.0.0'
 curl -fsSL "https://raw.githubusercontent.com/nomade-project/NOMADE-Community/$TAG/get.sh" -o nomade-get.sh
 sudo bash nomade-get.sh "$TAG" --update --check
 sudo bash nomade-get.sh "$TAG" --update
@@ -16,7 +16,7 @@ Le contrôle préalable exige une installation Community gérée par systemd et 
 
 La mise à jour prépare le code et ses dépendances, puis vérifie le démarrage et l'isolation de la console. En cas d'échec, elle remet en service le code précédent. Elle conserve la configuration, la base MariaDB, le coffre, les autorisations OAuth et les sauvegardes existantes. Le retour au code précédent ne restaure pas la base de données.
 
-**Experimental — dedicated fresh Debian 12/13 or Raspberry Pi OS 64-bit (ARM64/AMD64).** Do not run on an existing installation or database host. The examples use the RC.2 release tag. Review the script before granting root privileges and record the checkout SHA. `EXPORT-MANIFEST.json` records the historical RC.1 export. Use the RC.2 release tag to identify this version.
+**Experimental — dedicated fresh Debian 12/13 or Raspberry Pi OS 64-bit (ARM64/AMD64).** Do not run on an existing installation or database host. The examples use the v1.0.0 release tag. Review the script before granting root privileges and record the checkout SHA. `EXPORT-MANIFEST.json` records the historical RC.1 export. Use the v1.0.0 release tag to identify this version.
 
 ## English
 
@@ -25,7 +25,7 @@ La mise à jour prépare le code et ses dépendances, puis vérifie le démarrag
 On a dedicated, fresh Debian 12/13 or Raspberry Pi OS 64-bit machine (terminal open on that machine):
 
 ```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/nomade-project/NOMADE-Community/v1.0.0-rc.3/get.sh)"
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/nomade-project/NOMADE-Community/v1.0.0/get.sh)"
 ```
 
 `get.sh` is short: read it first at the address above. It installs git if needed, downloads one pinned copy of the official repository to `/usr/local/src/NOMADE-Community`, checks it, then starts `install.sh` unchanged (with `--rpi-connect` automatically on a Raspberry Pi running Connect). Add `nomade <tag or 40-character commit>` after the closing quote to install a specific version, or `nomade --check` to test everything except the installation. It cannot be piped into `bash`: the installer needs an interactive terminal.
@@ -41,7 +41,7 @@ In Raspberry Pi Imager select Raspberry Pi OS Lite (64-bit), configure your user
 Read the [experimental installer](../../install.sh) before authorizing root execution. Copy the entire single line below (no prompt or line-continuation characters). Click inside the Remote shell, paste with **Shift+Insert** or the right-click menu, verify the command, and press Enter if it has not already started. Use Ctrl+Insert or the right-click menu to copy terminal output; Ctrl+C interrupts a running command.
 
 ```bash
-(command -v git >/dev/null || (sudo apt-get update && sudo apt-get install -y git)) && git clone --branch v1.0.0-rc.3 https://github.com/nomade-project/NOMADE-Community.git && cd NOMADE-Community && bash -n install.sh && sudo bash install.sh --rpi-connect
+(command -v git >/dev/null || (sudo apt-get update && sudo apt-get install -y git)) && git clone --branch v1.0.0 https://github.com/nomade-project/NOMADE-Community.git && cd NOMADE-Community && bash -n install.sh && sudo bash install.sh --rpi-connect
 ```
 
 No local SSH client or server IP is needed. The installer checks package transactions to avoid changing Connect itself, prints normal browser-copyable URLs, and waits for Tailscale DNS/HTTPS readiness. Prepare your browser device with Tailscale on the same tailnet, test the permanent private NOMADE URL printed by the installer, then confirm to generate the single-use link. Connect supplies a remote terminal, not a proxy for the NOMADE HTTPS service. If the page is unreachable, answer n in the installer for private network diagnostics; answer y only after opening it. Use your own Tailscale account, confirm the intended network if the server is already enrolled, and connect your browser device to that same tailnet with permission for TCP 8443. Signing into the Tailscale website alone does not connect the device. On a fresh tailnet the initial policy usually permits device-to-device traffic; on existing networks review the [access controls](https://login.tailscale.com/admin/acls) with the administrator. NOMADE does not alter these rules. Do not switch the tailnet of an initialized NOMADE instance without a planned hostname and identity migration. If the session disconnects before database creation, reconnect and run `cd ~/NOMADE-Community && sudo bash install.sh --rpi-connect` from the same unchanged checkout; after partial provisioning, inspect the diagnostic instead of deleting anything.
@@ -52,7 +52,7 @@ Connect to your own server using any SSH client. Your server address and Linux u
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone --branch v1.0.0-rc.3 https://github.com/nomade-project/NOMADE-Community.git
+git clone --branch v1.0.0 https://github.com/nomade-project/NOMADE-Community.git
 cd NOMADE-Community
 bash -n install.sh
 less install.sh
@@ -74,7 +74,7 @@ An ordinary SSH session on a headless server cannot open a browser on the remote
 Sur une machine dédiée et neuve, Debian 12/13 ou Raspberry Pi OS 64 bits (terminal ouvert sur cette machine) :
 
 ```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/nomade-project/NOMADE-Community/v1.0.0-rc.3/get.sh)"
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/nomade-project/NOMADE-Community/v1.0.0/get.sh)"
 ```
 
 `get.sh` est court : lisez-le d'abord à l'adresse ci-dessus. Il installe git si besoin, télécharge une copie épinglée du dépôt officiel dans `/usr/local/src/NOMADE-Community`, la vérifie, puis lance `install.sh` sans le modifier (avec `--rpi-connect` automatiquement sur un Raspberry Pi qui utilise Connect). Ajoutez `nomade <tag ou commit de 40 caractères>` après le guillemet fermant pour installer une version précise, ou `nomade --check` pour tout tester sauf l'installation. Il ne peut pas être envoyé dans un tube vers `bash` : l'installateur a besoin d'un terminal interactif.
@@ -83,7 +83,7 @@ Préparez d'abord (une seule fois) : un compte Tailscale gratuit ([inscription](
 
 **Accès public (choix proposé par défaut, facultatif).** À la fin, l'installateur propose d'ouvrir NOMADE par Tailscale Funnel : `https://<votre-hôte>` ouvre alors la console dans n'importe quel navigateur, et Claude, ChatGPT et Antigravity peuvent joindre le MCP, sans application Tailscale sur l'appareil qui navigue. Funnel doit être autorisé une fois dans votre compte Tailscale (l'installateur affiche le lien et continue seul). La première activation peut mettre jusqu'à 10 minutes à atteindre le DNS public. L'ouverture est transactionnelle (état réseau précédent restauré et vérifié en cas d'échec) et indique si l'accès public est *vérifié* ou *publié mais encore en propagation* ; vérifiez depuis n'importe quelle machine extérieure avec `node scripts/nomade-public-check.mjs <votre-hôte>`. Refusez, ou ajoutez `--private` à la commande, pour garder NOMADE privé sur votre tailnet ; fermez ensuite avec `sudo node /opt/nomade/current/scripts/nomade-public.mjs off`. Claude et Antigravity sont activés comme lecteurs ; ChatGPT demande son URL de retour exacte (voir `docs/guide/connecter-une-ia.md`).
 
-**Version candidate RC.2.** Les exemples utilisent le tag de cette version. Consultez le script avant de l’exécuter en root et conservez le SHA du checkout. `EXPORT-MANIFEST.json` reste le manifeste de l’export historique RC.1.
+**Version 1.0.0.** Les exemples utilisent le tag de cette version. Consultez le script avant de l’exécuter en root et conservez le SHA du checkout. `EXPORT-MANIFEST.json` reste le manifeste de l’export historique RC.1.
 
 ### Raspberry Pi Connect (recommandé sur Raspberry Pi)
 
@@ -92,7 +92,7 @@ Dans Raspberry Pi Imager, choisissez Raspberry Pi OS Lite (64 bits), configurez 
 Consultez [le script expérimental](../../install.sh) avant d'autoriser son exécution administrateur. Copiez la ligne entière ci-dessous, cliquez dans Remote shell, collez avec **Maj+Inser (Shift+Insert)** ou le menu du clic droit, vérifiez la commande, puis appuyez sur Entrée si elle n'a pas déjà démarré. Pour copier un diagnostic depuis le terminal, utilisez Ctrl+Inser ou le menu du clic droit. Ctrl+C interrompt la commande.
 
 ```bash
-(command -v git >/dev/null || (sudo apt-get update && sudo apt-get install -y git)) && git clone --branch v1.0.0-rc.3 https://github.com/nomade-project/NOMADE-Community.git && cd NOMADE-Community && bash -n install.sh && sudo bash install.sh --rpi-connect
+(command -v git >/dev/null || (sudo apt-get update && sudo apt-get install -y git)) && git clone --branch v1.0.0 https://github.com/nomade-project/NOMADE-Community.git && cd NOMADE-Community && bash -n install.sh && sudo bash install.sh --rpi-connect
 ```
 
 Aucun client SSH local ni adresse IP à connaître. L'installateur vérifie que les transactions APT ne modifient pas Connect lui-même, affiche les URL en texte simple et attend la disponibilité de Tailscale DNS/HTTPS. Connectez l'appareil navigateur au même tailnet, ouvrez l'adresse permanente privée affichée par NOMADE, puis confirmez pour générer le lien à usage unique. Connect fournit un terminal distant, pas un proxy HTTPS pour NOMADE. Si la page est inaccessible, répondez n dans l'installateur pour obtenir les diagnostics réseau; répondez y uniquement lorsque la page est ouverte. Utilisez votre propre compte Tailscale, confirmez le réseau voulu si le serveur est déjà associé, et connectez l'appareil navigateur à ce même tailnet avec permission TCP 8443. Une connexion au site web Tailscale ne connecte pas l'appareil au réseau privé. Un nouveau tailnet autorise normalement les communications entre appareils par sa politique initiale; sur un réseau existant, consultez les [règles d'accès](https://login.tailscale.com/admin/acls) avec son administrateur. NOMADE ne les modifie pas. Ne changez pas le tailnet d'une instance NOMADE déjà initialisée sans migration planifiée du nom d'hôte et de l'identité. Si la session est coupée avant la création de la base, reconnectez-vous et exécutez `cd ~/NOMADE-Community && sudo bash install.sh --rpi-connect` depuis le même checkout inchangé; après initialisation partielle, conservez le diagnostic sans rien effacer.
@@ -103,7 +103,7 @@ Connectez-vous à votre propre serveur avec le client SSH de votre choix. L'adre
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone --branch v1.0.0-rc.3 https://github.com/nomade-project/NOMADE-Community.git
+git clone --branch v1.0.0 https://github.com/nomade-project/NOMADE-Community.git
 cd NOMADE-Community
 bash -n install.sh
 less install.sh
