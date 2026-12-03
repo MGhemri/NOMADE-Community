@@ -61,6 +61,7 @@ test('chatgpt kit has bilingual instructions and the exact client values', async
   const text = await read('plugins/chatgpt/INSTRUCTIONS.md');
   assert.ok(text.includes('## Français') && text.includes('## English') && text.includes('project_resume'));
   const template = JSON.parse(await read('plugins/chatgpt/connector.template.json'));
+  assert.equal(template.serverUrl, null);
   assert.equal(template.oauth.clientId, 'nomade-home-chatgpt');
   assert.equal(template.oauth.clientSecret, null);
   const readme = await read('plugins/chatgpt/README.md');

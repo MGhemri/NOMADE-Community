@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext,Script} from 'node:vm';
+import {crc32} from 'node:zlib';
 
 const source=readFileSync(new URL('../ui/app.js',import.meta.url),'utf8');
 const start=source.indexOf('/* Connection center');
@@ -44,4 +45,50 @@ test('unavailable API is not displayed as disconnected',async()=>{
  const html=await view({available:false})();
  assert.match(html,/profils ne sont pas disponibles/);
  assert.doesNotMatch(html,/Non configuré/);
+});
+test('ChatGPT setup exports the configured unified profile without credentials',async()=>{
+ const reader=profile('nomade-home-chatgpt');
+ const unified=profile('nomade-home-chatgpt-memory',{scopes:[{scope:'mcp:read'},{scope:'mcp:propose'}],credential:'private-fixture'});
+ const html=await view({available:true,agents:[reader,unified]})();
+ assert.equal([...html.matchAll(/data-chatgpt-config=/g)].length,1);
+ assert.match(html,/Télécharger Le plugin pour ChatGPT/);
+ const encoded=html.match(/data-chatgpt-config="([^"]+)"/)[1];
+ const config=JSON.parse(encoded.replaceAll('&quot;','"'));
+ assert.equal(config.serverUrl,unified.mcp_url);
+ assert.equal(config.oauth.clientId,unified.client_id);
+ assert.deepEqual(config.oauth.scopes,['mcp:read','mcp:propose']);
+ assert.doesNotMatch(encoded,/private-fixture/);
+});
+test('ChatGPT ZIP contains a portable manifest and the configured OAuth transport',async()=>{
+ const start=source.indexOf('function chatgptArchive(');
+ const end=source.indexOf('function chatgptSetup(',start);
+ const archive=runInNewContext(source.slice(start,end)+';chatgptArchive',{URL,TextEncoder,Blob});
+ const config={name:'Nomade ChatGPT',description:'Mémoire NOMADE',serverUrl:'https://demo.example/vault/mcp',
+  oauth:{clientId:'nomade-home-chatgpt-memory',scopes:['mcp:read','mcp:propose'],accessToken:'private-fixture'}};
+ const icon=readFileSync(new URL('../ui/assets/nomade-chatgpt.png',import.meta.url));
+ const zip=Buffer.from(await archive(config,icon).arrayBuffer());
+ const entries={};
+ let offset=0;
+ while(zip.readUInt32LE(offset)===0x04034b50){
+  const nameLength=zip.readUInt16LE(offset+26),size=zip.readUInt32LE(offset+18);
+  const name=zip.subarray(offset+30,offset+30+nameLength).toString();
+  const data=zip.subarray(offset+30+nameLength,offset+30+nameLength+size);
+  assert.equal(crc32(data),zip.readUInt32LE(offset+14));
+  entries[name]=name.endsWith('.json')?JSON.parse(data):data;
+  offset+=30+nameLength+size;
+ }
+ assert.equal(zip.readUInt32LE(offset),0x02014b50);
+ assert.equal(zip.readUInt32LE(zip.length-22),0x06054b50);
+ assert.equal(zip.readUInt32LE(zip.length-6),offset);
+ assert.deepEqual(Object.keys(entries),['plugin.json','mcp.json','assets/nomade-chatgpt.png']);
+ assert.deepEqual(entries['assets/nomade-chatgpt.png'],icon);
+ assert.equal(entries['plugin.json'].extensions['com.openai'].interface.composerIcon,'./assets/nomade-chatgpt.png');
+ assert.equal(entries['plugin.json'].description,config.description);
+ const server=entries['mcp.json'].mcpServers.nomade;
+ assert.equal(server.url,config.serverUrl);
+ assert.deepEqual(server.extensions['com.openai'].auth,{
+  type:'oauth',client:{mode:'provided',clientId:config.oauth.clientId,tokenEndpointAuthMethod:'none'},defaultScopes:config.oauth.scopes
+ });
+ assert.doesNotMatch(zip.toString(),/private-fixture/);
+ assert.throws(()=>archive({...config,serverUrl:config.serverUrl+'?token=private'}),/Invalid NOMADE MCP URL/);
 });

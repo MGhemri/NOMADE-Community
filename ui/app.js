@@ -277,7 +277,57 @@ function connectProvider(p,agents,canRevoke,mcpUrl){
  const profiles=agents.filter(a=>a.client_id===p.client||String(a.client_id).startsWith(p.client+"-"));
  return '<article class="card connect-card"><div class="connect-brand"><img class="connect-provider-icon" src="/admin/ui/assets/'+p.icon+'" alt="" width="44" height="44" decoding="async"><div><h2>'+p.name+'</h2><p class="xs muted">'+p.subtitle+'</p></div></div><div class="connect-status"><span class="tag '+(profiles.length?"ok":"")+'">'+(profiles.length?uiText("Configured","Configuré"):uiText("Not configured","Non configuré"))+`</span><span class="tag">${uiText("Connection unverified","Connexion non vérifiée")}</span></div>`+
  (profiles.length?profiles.map(a=>connectProfile(a,canRevoke)).join(""):`<div class="connect-profile"><p class="muted sm">${uiText("This reader is not enabled yet. Prepare these settings, then enable the reader on the NOMADE server.","Ce lecteur n’est pas encore activé. Préparez ces paramètres, puis lancez l’activation sur le serveur NOMADE.")}</p>`+connectField(uiText("MCP URL","URL MCP"),mcpUrl)+connectField(uiText("OAuth client","Client OAuth"),p.client)+connectField(uiText("Owner command","Commande propriétaire"),'sudo node /opt/nomade/current/scripts/nomade-enable-client.mjs '+p.key+(p.key==="chatgpt"?uiText(" --callback '<exact callback URL>'"," --callback '<URL de retour exacte>'"):""))+'<p class="xs muted">'+(p.key==="chatgpt"?`${uiText("Replace the quoted placeholder with the exact callback shown by ChatGPT.","Remplacez le texte entre guillemets par le retour exact fourni par ChatGPT.")} `:"")+`${uiText("After enabling the reader, restart the service and refresh this page.","Après activation, redémarrez le service puis actualisez cette page.")}</p>`+connectField(uiText("Restart the service","Redémarrer le service"),"sudo systemctl restart nomade-home")+'</div>')+
+ (p.key==='chatgpt'?chatgptSetup(profiles,mcpUrl):'')+
  '<details '+(profiles.length?'':'open')+`><summary>${uiText("Connection guide","Guide de connexion")}</summary><ol>`+p.steps.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol>'+(p.key==='claude'?connectField(uiText("Add the marketplace","Ajouter le catalogue"),"/plugin marketplace add nomade-project/NOMADE-Community")+connectField(uiText("Install the plugin","Installer le plugin"),"/plugin install nomade-home@nomade"):"")+'</details></article>';
+}
+function chatgptArchive(config,icon){
+ const endpoint=new URL(config.serverUrl);
+ if(endpoint.protocol!=="https:"||endpoint.username||endpoint.password||endpoint.search||endpoint.hash||
+    !["/vault/mcp","/vault/propose/mcp"].includes(endpoint.pathname))throw Error("Invalid NOMADE MCP URL");
+ const schema="https://agent-plugins.org/schemas/1.0.0/";
+ const files={
+  "plugin.json":{$schema:schema+"plugin.schema.json",name:"nomade-chatgpt",version:"1.0.0",description:config.description,
+   extensions:{"com.openai":{interface:{displayName:config.name,shortDescription:config.description,composerIcon:"./assets/nomade-chatgpt.png",logo:"./assets/nomade-chatgpt.png"}}}},
+  "mcp.json":{$schema:schema+"mcp.schema.json",mcpServers:{nomade:{type:"streamable-http",url:endpoint.href,
+   extensions:{"com.openai":{auth:{type:"oauth",client:{mode:"provided",clientId:config.oauth.clientId,
+    tokenEndpointAuthMethod:"none"},defaultScopes:config.oauth.scopes}}}}}}
+ };
+ // Small, uncompressed ZIP with a local header and a central record per file.
+ const encoder=new TextEncoder(), local=[], central=[];
+ let offset=0,centralSize=0;
+ const entries=Object.entries(files).map(([name,value])=>[name,encoder.encode(JSON.stringify(value,null,2)+"\n")]);
+ entries.push(["assets/nomade-chatgpt.png",icon]);
+ for(const [filename,data] of entries){
+  const name=encoder.encode(filename);
+  let crc=0xffffffff;
+  for(const byte of data){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+  crc=(crc^0xffffffff)>>>0;
+  const header=new DataView(new ArrayBuffer(30)),entry=new DataView(new ArrayBuffer(46));
+  header.setUint32(0,0x04034b50,true);header.setUint16(4,20,true);header.setUint16(12,33,true);
+  header.setUint32(14,crc,true);header.setUint32(18,data.length,true);header.setUint32(22,data.length,true);
+  header.setUint16(26,name.length,true);
+  entry.setUint32(0,0x02014b50,true);entry.setUint16(4,20,true);entry.setUint16(6,20,true);
+  entry.setUint16(14,33,true);entry.setUint32(16,crc,true);entry.setUint32(20,data.length,true);
+  entry.setUint32(24,data.length,true);entry.setUint16(28,name.length,true);entry.setUint32(42,offset,true);
+  local.push(header.buffer,name,data);central.push(entry.buffer,name);
+  offset+=30+name.length+data.length;centralSize+=46+name.length;
+ }
+ const end=new DataView(new ArrayBuffer(22)),count=entries.length;
+ end.setUint32(0,0x06054b50,true);end.setUint16(8,count,true);end.setUint16(10,count,true);
+ end.setUint32(12,centralSize,true);end.setUint32(16,offset,true);
+ return new Blob([...local,...central,end.buffer],{type:"application/zip"});
+}
+function chatgptSetup(agents,mcpUrl){
+ const profiles=agents.filter(a=>/^nomade-home-chatgpt(?:-|$)/.test(a.client_id));
+ const profile=profiles.find(a=>a.scopes?.some(s=>s.scope==="mcp:read")&&a.scopes?.some(s=>s.scope==="mcp:propose"))||
+  profiles.find(a=>a.client_id==="nomade-home-chatgpt");
+ const url=profile?.mcp_url||mcpUrl;
+ if(!url)return "";
+ const config={name:"Nomade ChatGPT",
+  description:uiText("Read approved NOMADE projects and notes, and submit reports when authorized.","Consultez les projets et notes approuvés de NOMADE et déposez des rapports si vous y êtes autorisé."),
+  serverUrl:url,authentication:"OAuth",
+  oauth:{clientId:profile?.client_id||"nomade-home-chatgpt",scopes:profile?.scopes?.map(s=>s.scope)||["mcp:read"]}};
+ return `<button class="btn" type="button" data-chatgpt-config="${esc(JSON.stringify(config))}">${uiText("Download the plugin for ChatGPT","Télécharger Le plugin pour ChatGPT")}</button>`;
 }
 V.agents=async el=>{
  const r=await api("agents"),agents=Array.isArray(r.agents)?r.agents:[];
@@ -299,6 +349,20 @@ V.agents=async el=>{
   finally{if(location.hash==="#/agents")render();}
  });
  $$("[data-copy]",el).forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast(uiText("Copied","Copié"));}catch{toast(uiText("Could not copy. Select the text manually.","Copie impossible. Sélectionnez le texte manuellement."),true);}});
+ $$("[data-chatgpt-config]",el).forEach(button=>button.onclick=async()=>{
+  let archive;
+  button.disabled=true;
+  try{
+   const icon=await fetch("/admin/ui/assets/nomade-chatgpt.png");
+   if(!icon.ok)throw Error("Plugin icon unavailable");
+   archive=chatgptArchive(JSON.parse(button.dataset.chatgptConfig),new Uint8Array(await icon.arrayBuffer()));
+  }catch{toast(uiText("Plugin download failed. Please retry.","Téléchargement du plugin impossible. Réessayez."),true);return;}
+  finally{button.disabled=false;}
+  const url=URL.createObjectURL(archive);
+  const link=document.createElement("a");
+  link.href=url;link.download="nomade-chatgpt.zip";document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ });
 };
 
 V.activity=async el=>{

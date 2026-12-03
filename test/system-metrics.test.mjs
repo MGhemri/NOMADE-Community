@@ -126,14 +126,15 @@ test('isolation: only the owner admin API imports the monitor; MCP/OAuth modules
  const dirs=['src','packages','app.mjs','app-home-connector.mjs','app-home-private.mjs','passenger.cjs','scripts'];
  const walk=p=>{try{return readdirSync(p,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(join(p,e.name)):[join(p,e.name)]);}catch{return [p];}};
  const users=dirs.flatMap(walk).filter(f=>/\.(mjs|cjs|js)$/.test(f)&&f!=='src/system-metrics.mjs').filter(f=>{try{return /system-metrics/.test(readFileSync(f,'utf8'));}catch{return false;}});
- assert.deepEqual(users,['src/admin-api.mjs']);
+ assert.deepEqual(users.map(path=>path.replaceAll('\\','/')),['src/admin-api.mjs']);
  const src=readFileSync('src/system-metrics.mjs','utf8');
  assert.doesNotMatch(src,/child_process|node:http|node:https|node:net|fetch\(|process\.env|execSync|spawn/);
 });
 
-test('UI: System view adds no inline style, no external call, and keeps the single same-origin fetch',()=>{
+test('UI: System view uses the same-origin system API without inline styles or direct requests',()=>{
  const js=readFileSync('ui/app.js','utf8');
+ const system=js.slice(js.indexOf('V.system='),js.indexOf('\n};',js.indexOf('V.system='))+3);
  assert.doesNotMatch(js,/\sstyle=["'`]/);
- assert.match(js,/api\("system"\)/);
- assert.equal([...js.matchAll(/\bfetch\(/g)].length,1);
+ assert.match(system,/api\("system"\)/);
+ assert.doesNotMatch(system,/\bfetch\(/);
 });

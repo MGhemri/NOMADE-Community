@@ -9,7 +9,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
 
 REPO='https://github.com/nomade-project/NOMADE-Community.git'
-DEFAULT_REF='v1.0.0-rc.3'
+DEFAULT_REF='v1.0.0'
 DEST='/usr/local/src/NOMADE-Community'
 MARKER='.nomade-get'
 
@@ -20,14 +20,17 @@ die() { printf '\nNOMADE: %s\n' "$*" >&2; exit 1; }
 
 ref=$DEFAULT_REF
 check=0
+update=0
 extra=()
 for arg in "$@"; do
   if [[ $arg == --check ]]; then check=1
+  elif [[ $arg == --update ]]; then update=1
   elif [[ $arg == --private ]]; then extra+=(--private)
   elif [[ $arg =~ ^[0-9a-f]{40}$ || $arg =~ ^v[0-9][0-9A-Za-z._-]{0,40}$ ]]; then ref=$arg
-  else die "Usage: sudo bash -c \"\$(curl -fsSL <URL>)\" nomade [<tag v1.2.3 | 40-hex commit>] [--check] [--private]"
+  else die "Usage: sudo bash -c \"\$(curl -fsSL <URL>)\" nomade [<tag v1.2.3 | 40-hex commit>] [--check] [--private | --update]"
   fi
 done
+if ((update)) && (("${#extra[@]}")); then die '--update cannot change network settings.'; fi
 [[ $ref =~ ^[0-9a-f]{40}$ || $ref =~ ^v[0-9][0-9A-Za-z._-]{0,40}$ ]] || die 'This script has no release reference yet; pass a tag or a full commit hash.'
 
 problems=0
@@ -69,7 +72,7 @@ if ! command -v git >/dev/null; then
   else apt-get update && apt-get install -y git ca-certificates; fi
 fi
 
-if [[ -e $DEST || -L $DEST ]]; then
+if ((!update)) && [[ -e $DEST || -L $DEST ]]; then
   [[ -d $DEST && ! -L $DEST && -f $DEST/$MARKER ]] || die "$DEST already exists and was not created by this script. Nothing was changed."
 fi
 parent=$(dirname "$DEST")
@@ -87,6 +90,15 @@ if [[ $ref =~ ^[0-9a-f]{40}$ && $sha != "$ref" ]]; then die 'Downloaded commit d
 for f in install.sh EXPORT-MANIFEST.json app-home-connector.mjs; do
   [[ -f $work/$f ]] || die "Missing $f: this is not a NOMADE community checkout."
 done
+if ((update)); then
+  [[ -f $work/update.sh ]] || die 'This release does not support in-place updates.'
+  bash -n "$work/update.sh" || die 'update.sh failed its syntax check.'
+  if ((problems)); then exit 1; fi
+  args=()
+  if ((check)); then args+=(--check); fi
+  bash "$work/update.sh" "${args[@]}"
+  exit
+fi
 bash -n "$work/install.sh" || die 'install.sh failed its syntax check.'
 : > "$work/$MARKER"
 rm -rf -- "$DEST"
