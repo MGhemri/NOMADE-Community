@@ -251,4 +251,24 @@ test('durable consent: conforming descendants keep the consent, an extension dro
   const bad = JSON.parse(await readFile(stateFile, 'utf8')); bad.durable.anchor = 'f'.repeat(40);
   await writeFile(stateFile, JSON.stringify(bad), {mode: 0o600});
   await assert.rejects(make().start(), /does not match/);
+
+  const nativeState = join(base, 'native-refresh-state.json');
+  const makeNative = () => new HomeSnapshotService({readProfile: async () => file.current, openGeneration: makeOpen(),
+    stateFile:nativeState, enabled:true, now:()=>new Date(clock), nativeReports:{clients:{chatgpt:cloud},descendant}});
+  file.current = anchor;
+  let native = makeNative();
+  await native.start({proposalConsent:anchor.consent});
+  const originalConsent = native.consent(), originalReaderConsent = native.consentFor('chatgpt');
+  assert.equal(native.assessment().durable,true);
+  file.current = conforming;
+  await native.applyOrder(order(anchor,conforming));
+  assert.equal(native.consent(),originalConsent,'publishing reports keeps proposal and unified grants valid');
+  assert.equal(native.consentFor('chatgpt'),originalReaderConsent);
+  native = makeNative();
+  await native.start({proposalConsent:anchor.consent});
+  assert.equal(native.consent(),originalConsent,'restarting does not change the authorized perimeter');
+  file.current = extended;
+  await native.applyOrder(order(conforming,extended));
+  assert.notEqual(native.consent(),originalConsent,'a new base document requires new consent');
+  assert.notEqual(native.consentFor('chatgpt'),originalReaderConsent);
 });

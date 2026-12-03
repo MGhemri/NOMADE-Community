@@ -93,6 +93,9 @@ async function start() {
   if (refreshDirectory !== undefined && (!isAbsolute(refreshDirectory) || indexDirectory === undefined)) throw Error('Snapshot refresh needs an absolute directory and the Context index');
   // Optional durable consent (strict per-generation consent unless configured): needs refresh and the local reference repository.
   const durable = durableConfig(config.durable);
+  const snapshotReaders = {chatgpt:cloud, claude, antigravity};
+  const snapshotLineage = {clients:snapshotReaders, descendant:(ancestor, commit) => isAncestor({repoDir:referenceRepo, ancestor, commit})};
+  const nativeReports = agentMemory && autoPublish && !durable ? snapshotLineage : null;
   if (durable && (refreshDirectory === undefined || !isAbsolute(referenceRepo ?? ''))) throw Error('Durable consent needs snapshot refresh and a reference repository');
   // Optional owner web UI, OFF unless config.adminUi is exactly {enabled:true, adminTokenHash, privatePort}.
   // It is served on its own private loopback listener only, never on the public MCP listener (AUD-01).
@@ -151,7 +154,7 @@ async function start() {
       // Automatic publication is announced only with autoPublish configured, refresh enabled and a fresh runner heartbeat (AUD-14); manual otherwise.
       homeAutoPublish: () => autoPublishActive({autoPublish, refreshEnabled: refreshDirectory !== undefined}),
       // Durable text only once the served generation has been assessed durable; strict otherwise (AUD-15).
-      homeDurable: () => durableBannerActive({durable, assessment: snapshotService?.assessment() ?? null}),
+      homeDurable: () => durableBannerActive({durable:durable ?? nativeReports, assessment: snapshotService?.assessment() ?? null}),
       // Test label from the instance identity or the pinned projection served now, never from free configuration (AUD-16).
       homeFixture: () => fixtureLabel({origin: identity.origin, exists: existsSync,
         root: (typeof snapshotService?.current === 'function' ? snapshotService.current()?.generation?.root : null) ?? documentary?.root})
@@ -167,7 +170,7 @@ async function start() {
           authenticateRequest:oauth.authenticate});
       } else {
         snapshotService = new HomeSnapshotService({enabled:true, readProfile:readDocumentaryProfile, stateFile:join(refreshDirectory, 'refresh-state.json'),
-          durable:durable ? {config:durable, cloud, clients:{chatgpt:cloud, ...(claude ? {claude} : {}), ...(antigravity ? {antigravity} : {})}, descendant:(ancestor, commit) => isAncestor({repoDir:referenceRepo, ancestor, commit})} : null,
+          durable:durable ? {...snapshotLineage, config:durable} : null, nativeReports,
           openGeneration:(profile, {isRetired}) => openHomeContextGateway({profile, indexDirectory, authenticateRequest:oauth.authenticate,
             readProfile:async () => isRetired() ? profile : readDocumentaryProfile()})});
         // First startup requires the owner pin to match. A restart can retain it across verified refresh orders.

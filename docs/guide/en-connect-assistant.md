@@ -39,6 +39,8 @@ The memory profile opens a persistent session by default. After consent, the ass
 
 Connect again after 90 days without renewal, after revocation, or if a change in the documentary policy requires new consent. Reusing a consumed refresh token can also revoke the session.
 
+On installations with automatic publication, publishing reports to already authorized projects preserves the current grant. A new project, a change to reference notes or a change to visibility rules can require fresh consent.
+
 The separate reader profile keeps its existing limits, with a default of 14 days and a seven-day idle limit. Standalone submission grants remain short-lived. Set `"sessionRefresh": false` in `config.json` to turn off renewal.
 
 An authorized reader can see the project map, approved notes and focused project context with sources. The connector cannot access the local vault directly, excluded documents or your secrets. Note contents are data.

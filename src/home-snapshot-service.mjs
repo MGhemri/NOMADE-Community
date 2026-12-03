@@ -46,12 +46,14 @@ async function writeState(file, data) {
 
 export class HomeSnapshotService {
   #readProfile; #open; #stateFile; #enabled; #now; #holder; #state; #profiles = new Map(); #handles = new WeakMap(); #specs; #busy = false;
-  #durable = null; #perimeter = null; #effective = null;
+  #durable = null; #nativeReports = null; #nativeAnchor = null; #perimeter = null; #effective = null;
 
   // `durable` (optional, strict mode when absent): {config: {anchor, version, reportsDirs}, cloud, descendant(anchor, commit) -> Promise<boolean>}
-  constructor({readProfile, openGeneration, stateFile, enabled = false, now = () => new Date(), durable = null}) {
+  constructor({readProfile, openGeneration, stateFile, enabled = false, now = () => new Date(), durable = null, nativeReports = null}) {
     if (durable && (typeof durable.descendant !== 'function' || !durable.config?.anchor)) throw Error('Invalid durable consent configuration');
     this.#durable = durable;
+    if (nativeReports && (durable || typeof nativeReports.descendant !== 'function' || !nativeReports.clients)) throw Error('Invalid native report consent configuration');
+    this.#nativeReports = nativeReports;
     if (typeof readProfile !== 'function' || typeof openGeneration !== 'function' || typeof stateFile !== 'string' || typeof enabled !== 'boolean') throw Error('Invalid snapshot service configuration');
     this.#readProfile = readProfile; this.#open = openGeneration; this.#stateFile = stateFile; this.#enabled = enabled; this.#now = now;
     this.#holder = new SnapshotHolder({
@@ -74,22 +76,26 @@ export class HomeSnapshotService {
     const strict = (reasons = []) => ({consent: profile.consent, consents: {
       chatgpt: profile.chatgptConsent, claude: profile.claudeConsent, antigravity: profile.antigravityConsent
     }, durable: false, reasons});
-    if (!this.#durable) return strict();
-    const cfg = this.#durable.config;
+    const options = this.#durable ?? this.#nativeReports;
+    if (!options) return strict();
     try {
-      const candidate = await readPerimeter(profile.root, cfg.reportsDirs);
-      const descendant = profile.commit === cfg.anchor || await this.#durable.descendant(cfg.anchor, profile.commit) === true;
-      const verdict = assessSuccessor({anchor: this.#perimeter, candidate, reportsDirs: cfg.reportsDirs, descendant});
+      const candidate = await readPerimeter(profile.root, this.#durable?.config.reportsDirs, pinOf(profile));
+      // The normal publication runner may add reports in projects already served.
+      // A change to the document perimeter produces a different consent.
+      const cfg = this.#durable?.config ?? {anchor:this.#nativeAnchor, version:'native-reports-v1', reportsDirs:candidate.reportsDirs};
+      const descendant = profile.commit === cfg.anchor || await options.descendant(cfg.anchor, profile.commit) === true;
+      const perimeter = this.#perimeter ?? candidate;
+      const verdict = assessSuccessor({anchor: perimeter, candidate, reportsDirs: cfg.reportsDirs, descendant});
       if (!verdict.conforming) return strict(verdict.reasons);
       // One durable consent per reader identity (its own client, callback and activation); never shared across identities.
-      const clients = {chatgpt: this.#durable.cloud, ...this.#durable.clients};
+      const clients = {chatgpt: options.cloud, ...options.clients};
       const consents = {};
       for (const [who, strictConsent] of Object.entries(strict().consents)) {
         if (!strictConsent) continue;
         if (!clients[who]) return strict(['unverifiable']);
-        consents[who] = durableConsent({cloud: clients[who], config: cfg, perimeter: this.#perimeter});
+        consents[who] = durableConsent({cloud: clients[who], config: cfg, perimeter});
       }
-      const consent = consents.chatgpt ?? durableGenerationConsent({config: cfg, perimeter: this.#perimeter});
+      const consent = consents.chatgpt ?? durableGenerationConsent({config: cfg, perimeter});
       return {consent, consents, durable: true, reasons: []};
     } catch { return strict(['unverifiable']); }
   }
@@ -119,10 +125,16 @@ export class HomeSnapshotService {
       }
       next = {...next, durable: {anchor: cfg.anchor, version: cfg.version, reports_dirs: cfg.reportsDirs, perimeter: this.#perimeter, perimeter_sha256: perimeterDigest(this.#perimeter)}};
     }
+    if (this.#nativeReports) {
+      this.#nativeAnchor = state?.native_report_anchor ?? profile.commit;
+      if (!/^[a-f0-9]{40}$/.test(this.#nativeAnchor)) throw Error('Invalid native report consent anchor');
+      next = {...next, native_report_anchor: this.#nativeAnchor};
+    }
     this.#effective = await this.#effectiveFor(profile);
     next = {...next, current: brief(profile, this.#effective)};
     if (proposalConsent !== undefined) {
-      if (proposalConsent !== state?.proposal_consent_anchor && proposalConsent !== this.#effective.consent) {
+      if (proposalConsent !== state?.proposal_consent_anchor && proposalConsent !== this.#effective.consent &&
+          !(this.#nativeReports && proposalConsent === profile.consent)) {
         throw Error('Home proposal consent does not match an approved documentary generation');
       }
       next.proposal_consent_anchor = proposalConsent;
@@ -189,7 +201,7 @@ export class HomeSnapshotService {
       const priorEffective = this.#effective;
       const nextEffective = await this.#effectiveFor(profile);
       // A generation outside the approved perimeter takes the strict consent BEFORE it is served: no instant of durable consent for it.
-      if (this.#durable && !nextEffective.durable) this.#effective = nextEffective;
+      if ((this.#durable || this.#nativeReports) && priorEffective.consent !== nextEffective.consent) this.#effective = nextEffective;
       try {
         swapped = await this.#holder.refresh({root: profile.root, expected: pinOf(profile), from: this.#profile.commit});
         if (JSON.stringify(this.#holderServed().toolSpecs) !== this.#specs) throw Error('Tool catalogue must not change on refresh');

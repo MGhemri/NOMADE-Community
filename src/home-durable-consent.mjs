@@ -13,6 +13,7 @@
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {SYSTEM_PROJECT_ID} from './project-map.mjs';
 
 const sha = v => createHash('sha256').update(v).digest('hex');
 const hex40 = /^[a-f0-9]{40}$/;
@@ -32,10 +33,21 @@ export function durableConfig(input) {
 const inReports = (path, dirs) => dirs.some(d => path.startsWith(d));
 
 // Perimeter of a generation, read from its (hash-pinned) private snapshot directory.
-export async function readPerimeter(root, reportsDirs) {
-  const read = async name => JSON.parse(await readFile(join(root, name), 'utf8'));
-  const [manifest, map, policy] = await Promise.all([read('manifest.json'), read('project-map.json'), read('mcp-policy.json')]);
+export async function readPerimeter(root, reportsDirs, pin) {
+  const deriveReportDirs = reportsDirs === undefined;
+  const read = async (name, digest) => {
+    const raw = await readFile(join(root, name));
+    if (pin && sha(raw) !== digest) throw Error('Snapshot perimeter pin mismatch');
+    return JSON.parse(raw);
+  };
+  const [manifest, map, policy] = await Promise.all([read('manifest.json', pin?.manifestSha256),
+    read('project-map.json', pin?.projectMapSha256), read('mcp-policy.json', pin?.policySha256)]);
   if (!Array.isArray(manifest.notes) || !Array.isArray(map.projects) || !Array.isArray(policy.withheld_paths)) throw Error('Invalid snapshot metadata');
+  if (deriveReportDirs) {
+    const projects = map.projects.filter(p => p.id !== SYSTEM_PROJECT_ID);
+    if (projects.some(p => !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(p.id))) throw Error('Invalid report project');
+    reportsDirs = projects.map(p => '01_Inbox/AI_Reports/' + p.id + '/').sort();
+  }
   const baseNotes = {};
   for (const n of manifest.notes) if (!inReports(n.path, reportsDirs)) baseNotes[n.path] = n.sha256;
   return {
@@ -45,7 +57,8 @@ export async function readPerimeter(root, reportsDirs) {
     base_notes: Object.fromEntries(Object.entries(baseNotes).sort(([a], [b]) => a.localeCompare(b))),
     report_paths: manifest.notes.map(n => n.path).filter(p => inReports(p, reportsDirs)).sort(),
     policy_version: policy.policy_version ?? null,
-    derived: [...(policy.derived_paths ?? [])].sort()
+    derived: [...(policy.derived_paths ?? [])].sort(),
+    ...(deriveReportDirs ? {reportsDirs} : {})
   };
 }
 

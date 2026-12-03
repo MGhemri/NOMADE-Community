@@ -58,6 +58,8 @@ Le profil `memory` ouvre une session persistante par défaut. Après l’accord 
 
 Un nouvel accord est nécessaire après 90 jours sans renouvellement, une révocation, ou si une modification du périmètre documentaire exige un nouveau consentement. La réutilisation d’un jeton de renouvellement déjà consommé peut aussi révoquer l’autorisation.
 
+Sur une installation avec publication automatique, les rapports publiés dans les projets déjà autorisés conservent l’accord en cours. L’ajout d’un projet, la modification des notes de référence ou un changement des règles de visibilité peuvent demander un nouvel accord.
+
 Pour les anciens profils séparés, le lecteur garde sa limite habituelle de 14 jours et de 7 jours sans renouvellement avec les réglages par défaut. Le profil réservé au dépôt reste de courte durée. Le réglage `"sessionRefresh": false` de `config.json` désactive le renouvellement.
 
 ## Ce que voit une IA
